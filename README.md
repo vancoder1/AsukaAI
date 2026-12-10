@@ -1,18 +1,19 @@
 # AsukaAI
 
 AsukaAI is your personal offline AI companion, ensuring privacy while offering powerful features. This local AI waifu seamlessly integrates speech-to-text, text generation, and text-to-speech functionalities:
-- **RealtimeSTT** with faster_whisper under the hood for speech-to-text
-- **Ollama** with Llama3 under the hood for text generation
-- **RealtimeTTS** with CoquiTTS under the hood for text-to-speech
+- **faster-whisper** with push-to-talk for speech-to-text
+- **Ollama** with Llama 3.2 under the hood for text generation, through LangChain
+- **Kokoro** for text-to-speech
 
 ## 🌟 Features
 
 - **Privacy**: All processing is done locally on your machine, ensuring your data never leaves your device.
-- **Customizability**: Create and integrate your own models according to your needs.
+- **Customizability**: Pick your own Ollama model, system prompt and voice in one config file.
 - **Modular Design**: Each component (STT, text generation, TTS) can be independently configured and customized.
 - **User-friendly**: Easy to set up and use with straightforward installation and configuration.
-- **Real-time processing**: Speech-to-text and text-to-speech are performed in real-time, enabling almost seamless interaction with AI.
+- **Real-time processing**: The reply streams in as it is generated and is spoken right after, enabling almost seamless interaction with AI.
 - **Long-term memory**: AI remembers and recalls information across sessions, enabling personalized and context-aware interactions, all while keeping data stored locally.
+- **Text mode**: Type to Asuka instead of talking when you can't use a microphone.
 
 ## 🖥️ System Requirements
 
@@ -35,13 +36,11 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
 
 ### Prerequisites
 
-1. **Python 3.11**: Make sure Python is installed on your system. You can download it from [python.org](https://www.python.org/).
+1. **Miniforge** (or Miniconda): The installer creates a conda environment with Python 3.12.9 for you. Don't forget to add conda to `PATH`. Download it here [Miniforge](https://conda-forge.org/download/).
 
-2. **CUDA Toolkit** (if using GPU): Ensure you have the CUDA toolkit installed to leverage GPU acceleration. Download it from [NVIDIA's website](https://developer.nvidia.com/cuda-toolkit).
+2. **Ollama**: Ensure Ollama is installed and running. Download it here [Ollama](https://ollama.com/).
 
-3. **Ollama**: Ensure Ollama is installed on your system. Download it here [Ollama](https://ollama.com/).
-
-4. **Miniconda**: Ensure Miniconda is installed. Don't forget to check `Add to PATH` during installation. Download it here [Miniconda](https://docs.anaconda.com/free/miniconda/index.html).
+3. **Nvidia driver** (if using GPU): The CUDA build of PyTorch brings its own CUDA libraries, an up to date driver is enough.
 
 ### Steps
 
@@ -51,55 +50,82 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     cd AsukaAI
     ```
 
-2. **Install everything using install_windows.bat**:
+2. **Install everything using install.bat**:
     ```sh
-    .\install_windows.bat
+    .\install.bat
     ```
+    - Pick the PyTorch build when asked: CUDA 12.8 for recent Nvidia GPUs, CUDA 11.8 for older ones, or CPU only.
 
-3. **Wait for the installation to complete**.
+3. **Wait for the installation to complete**. The first launch also downloads the Llama model, the Whisper model and the Kokoro voice model.
 
 ## 📖 Usage
 
 1. **Start the Application**:
     ```sh
-    .\start_windows.bat
+    .\start.bat
     ```
 
 2. **Speech-to-Text**:
-    - Just start speaking to start transcription.
-    - Wait for faster_whisper to process and extract text from your recording.
+    - Hold `X` while you speak and release it when you are done.
+    - faster-whisper transcribes your recording and sends it to Asuka.
 
 3. **Text Generation**:
-    - Ollama3 provides human-like interaction. If you prefer a different model, you can change it in `models/modelfile.md`.
-    - Check the [Ollama library](https://ollama.com/library) for available models.
-    - For customizing model behavior, refer to the Ollama documentation on their [GitHub page](https://github.com/ollama/ollama).
-    - **Important**: After modifying `models/modelfile.md`, run the following command to update the model:
-      ```sh
-      .\update_model.bat
-      ```
+    - Llama 3.2 provides human-like interaction. If you prefer a different model, change `llama.model` in `config/config.json`.
+    - Check the [Ollama library](https://ollama.com/library) for available models. A missing model is pulled automatically on start.
+    - Asuka's personality lives in `llama.system_prompt` in the same file.
 
 4. **Text-to-Speech**:
-    - Convert generated text to speech in real time while text is being generated.
-    - To change the voice, place your desired WAV audio file (approximately 10 seconds, clear voice, no background noise, 22050hz, mono) into the `data/reference_voices` directory and name the file `reference.wav`. Make sure you removed previous `reference.wav` and `reference.json` files.
+    - The reply is spoken with Kokoro as soon as it is generated.
+    - To change the voice, set `tts.voice` to any voice from the [Kokoro voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md).
 
-5. **Configuration**:
-    - You can customize various settings in the `config.json` file:
+5. **Text Mode**:
+    - Type instead of talking:
+      ```sh
+      .\start.bat --text
+      ```
+    - Type `exit` to quit.
+    - `--mute` turns the voice off and `--session NAME` keeps the chat in a separate history, so it doesn't end up in Asuka's memory.
+
+6. **Updating**:
+    ```sh
+    .\update.bat
+    ```
+
+7. **Configuration**:
+    - You can customize various settings in the `config/config.json` file:
     ```json
     {
-        "version": "1.0.0",
-        "description": "Configuration file for AI app",
-
         "stt": {
-            "model": "distil-small.en"
+            "model_size": "base.en",
+            "device": "cpu",
+            "compute_type": "int8",
+            "ptt_key": "x",
+            "language": "en",
+            "beam_size": 5
         },
 
         "tts": {
-            "reference_file": "data/reference_voices/reference.wav"
+            "lang_code": "a",
+            "voice": "af_heart",
+            "device": "cuda"
+        },
+
+        "llama": {
+            "model": "llama3.2",
+            "system_prompt": "You are a female AI. User is your creator. Your name is Asuka. ...",
+            "history_dir": "data/chats",
+            "session_id": "asuka_session",
+            "max_token_limit": 8192
         }
     }
     ```
-    - **stt.model**: Defines the model used for speech-to-text processing. You can change this to other available models such as `"base.en"` or `"distil-large-v3"` etc.
-    - **tts.reference_file**: Sets the path to the reference audio file for text-to-speech processing. Ensure the specified file exists and is correctly formatted.
+    - **stt.model_size**: Whisper model for speech-to-text, such as `"base.en"`, `"small.en"` or `"distil-large-v3"`.
+    - **stt.device**: `"cpu"` or `"cuda"`. Running Whisper on the GPU also needs cuBLAS and cuDNN, see the [faster-whisper README](https://github.com/SYSTRAN/faster-whisper#gpu).
+    - **stt.ptt_key**: The push-to-talk key.
+    - **tts.voice**: Kokoro voice, `lang_code` has to match it (`"a"` for American English voices).
+    - **llama.model**: Any model from the Ollama library.
+    - **llama.history_dir** and **llama.session_id**: Where the long-term memory is stored, `data/chats/asuka_session.json` by default.
+    - **llama.max_token_limit**: Once the chat history grows past this, older messages are summarized.
 
 ## 🤝 Contributing
 
@@ -111,9 +137,10 @@ This project is licensed under the [Apache License 2.0](LICENSE).
 
 ## 🙏 Acknowledgements
 
-- [RealtimeSTT](https://github.com/KoljaB/RealtimeSTT)
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
 - [Ollama](https://github.com/ollama/ollama)
-- [RealtimeTTS](https://github.com/KoljaB/RealtimeTTS)
+- [Kokoro](https://github.com/hexgrad/kokoro)
+- [LangChain](https://github.com/langchain-ai/langchain)
 
 ## 📬 Contact
 
