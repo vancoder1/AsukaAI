@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 if not defined in_subprocess (cmd /k set in_subprocess=y ^& %0 %*) & exit
 
-:: Set UTF-8 code page [[1]]
+:: Set UTF-8 code page
 chcp 65001 >nul
 
 :: Update Header
@@ -17,13 +17,28 @@ where git >nul 2>nul || (
     goto end
 )
 
+:: Verify Conda installation
+where conda >nul 2>nul || (
+    echo [ERROR] Conda not found - run install.bat first
+    goto end
+)
+
+:: Environment Activation
+set "ENV_NAME=asuka"
+set "PYTHON_VERSION=3.12.9"
+call conda activate %ENV_NAME% || (
+    echo [ERROR] Failed to activate environment
+    echo [HELP] Run install.bat to setup
+    goto end
+)
+
 :: Repository Checks
 cd /d "%~dp0" || (
     echo [ERROR] Failed to locate project directory
     goto end
 )
 
-:: Smart Update Process [[9]]
+:: Update Process
 echo Checking for updates...
 git fetch origin
 for /f "tokens=*" %%b in ('git rev-parse --abbrev-ref HEAD') do set BRANCH=%%b
@@ -35,21 +50,22 @@ if %errorlevel% neq 0 (
         echo [ERROR] Update failed
         goto end
     )
-    
-    :: Dependency Update
+
+    REM Dependency Update
     if exist requirements.txt (
         echo Updating dependencies...
         pip install -r requirements.txt --upgrade
     )
-    
-    :: Environment Check
+
+    REM Environment Check
     conda list python | find "%PYTHON_VERSION%" >nul || (
         echo [WARNING] Python version changed
-        echo Run install_windows.bat to update environment
+        echo Run install.bat to update environment
     )
 ) else (
     echo Already up to date
 )
 
 :end
+call conda deactivate
 pause

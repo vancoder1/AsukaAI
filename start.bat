@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 if not defined in_subprocess (cmd /k set in_subprocess=y ^& %0 %*) & exit
 
-:: Set UTF-8 code page [[1]]
+:: Set UTF-8 code page
 chcp 65001 >nul
 
 :: Launch Header
@@ -12,7 +12,7 @@ echo └────────────────────────
 
 :: Verify Conda installation
 where conda >nul 2>nul || (
-    echo [ERROR] Conda not found - run install_windows.bat first
+    echo [ERROR] Conda not found - run install.bat first
     goto end
 )
 
@@ -20,7 +20,7 @@ where conda >nul 2>nul || (
 set "ENV_NAME=asuka"
 call conda activate %ENV_NAME% || (
     echo [ERROR] Failed to activate environment
-    echo [HELP] Run install_windows.bat to setup
+    echo [HELP] Run install.bat to setup
     goto end
 )
 
@@ -32,8 +32,8 @@ cd /d "%~dp0" || (
 
 :: Dependency Check
 echo Verifying dependencies...
-python -c "import torch; import RealtimeSTT" 2>nul || (
-    echo [ERROR] Missing dependencies - run install_windows.bat
+python -c "import torch, faster_whisper, kokoro" 2>nul || (
+    echo [ERROR] Missing dependencies - run install.bat
     goto end
 )
 
