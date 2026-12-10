@@ -8,24 +8,14 @@ import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TextToSpeech
 
-from utils import logging_config as lc
-from utils import json_handler as jh
-from utils import constants
-from utils.config_loader import load_settings_from_json
+from asuka.utils import config
+from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-TTS_CONFIG_DEFS = {
-    'LANGUAGE': ('tts.language', 'en_us'),
-    'VOICE': ('tts.voice', 'kokoro_af_heart'),
-    'SPEED': ('tts.speed', 1.0),
-}
-
-_config_values = load_settings_from_json(logger, jh.JsonHandler(constants.CONFIG_FILE_PATH), TTS_CONFIG_DEFS, "TTS")
-
-LANGUAGE = _config_values['LANGUAGE']
-VOICE = _config_values['VOICE']
-SPEED = _config_values['SPEED']
+LANGUAGE = config.get('tts.language')
+VOICE = config.get('tts.voice')
+SPEED = config.get('tts.speed')
 
 # Emoji and markdown symbols, the voice would read them out
 UNSPEAKABLE = re.compile('[#_`☀-➿️‍\U0001f000-\U0001faff]')

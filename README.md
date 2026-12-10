@@ -37,11 +37,9 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
 
 ### Prerequisites
 
-1. **Miniforge** (or Miniconda): The installer creates a conda environment with Python 3.12.16 for you. Don't forget to add conda to `PATH`. Download it here [Miniforge](https://conda-forge.org/download/).
+1. **Ollama**: Ensure Ollama is installed and running. Download it here [Ollama](https://ollama.com/).
 
-2. **Ollama**: Ensure Ollama is installed and running. Download it here [Ollama](https://ollama.com/).
-
-3. **PortAudio** (Linux only): Needed for the microphone and speakers. On Debian or Ubuntu:
+2. **PortAudio** (Linux only): Needed for the microphone and speakers. On Debian or Ubuntu:
     ```sh
     sudo apt install libportaudio2
     ```
@@ -63,6 +61,7 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
       ```sh
       ./install.sh
       ```
+    - It installs [uv](https://docs.astral.sh/uv/) if you don't have it yet, and uv gets Python 3.12 and the rest, so you don't need to install Python yourself. Everything goes into a `.venv` folder inside the project.
 
 3. **Wait for the installation to complete**. The first launch also downloads the Llama model, the Moonshine speech model, the voice and Smart Turn.
 
@@ -77,6 +76,10 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
       ```sh
       ./start.sh
       ```
+    - Or from a terminal in the project folder on any system:
+      ```sh
+      uv run asuka
+      ```
 
 2. **Talking**:
     - Just start talking once it says it's listening, there is no key to hold.
@@ -85,9 +88,9 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     - Headphones work best. On speakers her own voice can drown out a short word said over it.
 
 3. **Text Generation**:
-    - Llama 3.2 provides human-like interaction. If you prefer a different model, change `llama.model` in `config/config.json`.
+    - Llama 3.2 provides human-like interaction. If you prefer a different model, set `llama.model` in `config/config.toml`.
     - Check the [Ollama library](https://ollama.com/library) for available models. A missing model is pulled automatically on start.
-    - Asuka's personality lives in `llama.system_prompt` in the same file.
+    - Asuka's personality lives in `llama.system_prompt` in `config/default.toml`. To change it, copy it into `config/config.toml` under `[llama]` and edit it there.
 
 4. **Text-to-Speech**:
     - She starts speaking as soon as the first sentence of the reply is ready.
@@ -110,52 +113,24 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
       ```sh
       ./update.sh
       ```
-    - If an update changes the Python version, run the installer again.
     - Chat history from older versions is converted on the first start, and the original stays next to it as a `.bak` file.
+    - **Coming from the conda version**: Settings moved to `config/config.toml`. If you changed `config.json`, note your changes and undo them first, otherwise the update stops: `git checkout config.json`, or `git checkout config/config.json` if yours is in the `config` folder. Then update as usual, with `update_windows.bat` on the oldest versions. After updating, run the installer once to get uv, then put your changes into `config/config.toml`. The old conda environment isn't used anymore, you can remove it with `conda env remove -n asuka`.
 
 7. **Configuration**:
-    - You can customize various settings in the `config/config.json` file:
-    ```json
-    {
-        "stt": {
-            "language": "en",
-            "model": "medium-streaming",
-            "vad_threshold": 0.5,
-            "vad_window": 0.25,
-            "max_pause": 2.0,
-            "interrupt_words": 2
-        },
+    - Every setting is in `config/default.toml`, with a short note on what each one does.
+    - To change one, create `config/config.toml` and put just that setting in it, under the same section. Everything you leave out keeps its default, and updates never touch this file:
+    ```toml
+    [tts]
+    voice = "kokoro_af_bella"
 
-        "tts": {
-            "language": "en_us",
-            "voice": "kokoro_af_heart",
-            "speed": 1.0
-        },
-
-        "llama": {
-            "model": "llama3.2",
-            "system_prompt": "You are a female AI. User is your creator. Your name is Asuka. ...",
-            "history_dir": "data/chats",
-            "session_id": "asuka_session",
-            "max_token_limit": 6144,
-            "context_length": 8192
-        }
-    }
+    [llama]
+    model = "llama3.2:1b"
     ```
-    - **stt.model**: Moonshine model for speech-to-text, `"medium-streaming"`, `"small-streaming"` or `"tiny-streaming"`.
-    - **stt.vad_threshold**: How sure it has to be that someone is talking, from 0 to 1. Raise it in a noisy room.
-    - **stt.vad_window**: How many seconds of audio the voice detection looks at. Shorter reacts quicker.
-    - **stt.max_pause**: How many seconds she waits when you stop in the middle of a sentence.
-    - **stt.interrupt_words**: How many new words it takes to interrupt her while she talks.
-    - **tts.voice**: Kokoro or Piper voice, `tts.language` has to match it.
-    - **tts.speed**: How fast she talks.
-    - **llama.model**: Any model from the Ollama library.
+    - A misspelled setting shows a warning when Asuka starts, so it doesn't get ignored without you knowing.
     - **llama.history_dir** and **llama.session_id**: Where the long-term memory is stored, `data/chats/asuka_session.json` by default.
-    - **llama.max_token_limit**: Once the chat history grows past this, older messages are summarized.
-    - **llama.context_length**: How much text the model sees at once. Keep it above `max_token_limit`.
 
 #### Tip for slower machines:
-- Set `stt.model` to `"small-streaming"` and `llama.model` to `"llama3.2:1b"`.
+- Set `stt.model` to `"small-streaming"` and `llama.model` to `"llama3.2:1b"` in `config/config.toml`.
 
 ## 🤝 Contributing
 

@@ -5,12 +5,13 @@ import urllib.request
 import numpy as np
 import onnxruntime as ort
 
-from utils import logging_config as lc
+from asuka import ROOT
+from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
 MODEL_URL = 'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx'
-MODEL_PATH = 'models/smart-turn-v3.2-cpu.onnx'
+MODEL_PATH = os.path.join(ROOT, 'models', 'smart-turn-v3.2-cpu.onnx')
 SAMPLE_RATE = 16000
 WINDOW = 8 * SAMPLE_RATE
 N_FFT = 400

@@ -5,58 +5,46 @@ echo "┌───────────────────────�
 echo "│          Asuka Installer          │"
 echo "└───────────────────────────────────┘"
 
-# Verify Conda installation
-command -v conda >/dev/null 2>&1 || {
-    echo "[ERROR] Conda not found in PATH"
-    echo "[HELP] Download Miniforge from:"
-    echo "https://conda-forge.org/download/"
-    exit 1
-}
-
-# Environment Setup
-ENV_NAME=asuka
-PYTHON_VERSION=3.12.16
-eval "$(conda shell.bash hook)"
+# Verify working directory
 cd "$(dirname "$0")" || {
     echo "[ERROR] Failed to locate project directory"
     exit 1
 }
 
-# Remove existing environment to ensure clean install
-conda deactivate 2>/dev/null
-conda env remove -n "$ENV_NAME" -y
+# uv may already be installed but not on PATH in this shell yet
+command -v uv >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
 
-# Create environment
-echo "Creating environment with Python $PYTHON_VERSION"
-conda create -n "$ENV_NAME" python="$PYTHON_VERSION" -y || {
-    echo "[ERROR] Environment creation failed"
+# Install uv, it gets the right Python by itself
+command -v uv >/dev/null 2>&1 || {
+    echo "Installing uv..."
+    if command -v curl >/dev/null 2>&1; then
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+    else
+        wget -qO- https://astral.sh/uv/install.sh | sh
+    fi
+}
+command -v uv >/dev/null 2>&1 || {
+    echo "[ERROR] uv installation failed"
+    echo "[HELP] Install it by hand from https://docs.astral.sh/uv/"
     exit 1
 }
 
-# Activate environment and install dependencies
-conda activate "$ENV_NAME" || {
-    echo "[ERROR] Failed to activate environment"
+# Install Python and dependencies
+echo "Installing dependencies..."
+uv sync --locked || {
+    echo "[ERROR] Dependency installation failed"
     exit 1
 }
 
-# Install base requirements
-if [ -f requirements.txt ]; then
-    echo "Installing core dependencies..."
-    pip install -r requirements.txt || {
-        echo "[ERROR] Core dependency installation failed"
-        exit 1
-    }
-else
-    echo "[ERROR] requirements.txt not found"
-    exit 1
-fi
-
-# Verify critical dependencies
+# Check the dependencies load
 echo "Verifying installation..."
-python -c "import moonshine_voice, onnxruntime, ollama; print('Moonshine, ONNX Runtime and Ollama verified')"
+uv run --locked python -c "import moonshine_voice, onnxruntime, ollama; print('Moonshine, ONNX Runtime and Ollama verified')" || {
+    echo "[ERROR] Dependency check failed"
+    exit 1
+}
 
 # sounddevice needs PortAudio, which Linux doesn't always come with
-python -c "import sounddevice" 2>/dev/null || {
+uv run --locked python -c "import sounddevice" 2>/dev/null || {
     echo "[WARNING] PortAudio not found - only text mode with --mute will work"
     echo "On Debian or Ubuntu run: sudo apt install libportaudio2"
 }

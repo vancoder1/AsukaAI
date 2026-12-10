@@ -7,31 +7,18 @@ import sounddevice as sd
 from moonshine_voice import MicTranscriber, MoonshineError, TranscriptEventListener, string_to_model_arch
 from moonshine_voice.transcriber import LineCompleted, LineStarted, LineTextChanged
 
-from audio import turn_detector
-from utils import logging_config as lc
-from utils import json_handler as jh
-from utils import constants
-from utils.config_loader import load_settings_from_json
+from asuka.audio import turn_detector
+from asuka.utils import config
+from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-STT_CONFIG_DEFS = {
-    'LANGUAGE': ('stt.language', 'en'),
-    'MODEL': ('stt.model', 'medium-streaming'),
-    'VAD_THRESHOLD': ('stt.vad_threshold', 0.5),
-    'VAD_WINDOW': ('stt.vad_window', 0.25),
-    'MAX_PAUSE': ('stt.max_pause', 2.0),
-    'INTERRUPT_WORDS': ('stt.interrupt_words', 2),
-}
-
-_config_values = load_settings_from_json(logger, jh.JsonHandler(constants.CONFIG_FILE_PATH), STT_CONFIG_DEFS, "STT")
-
-LANGUAGE = _config_values['LANGUAGE']
-MODEL = _config_values['MODEL']
-VAD_THRESHOLD = _config_values['VAD_THRESHOLD']
-VAD_WINDOW = _config_values['VAD_WINDOW']
-MAX_PAUSE = _config_values['MAX_PAUSE']
-INTERRUPT_WORDS = _config_values['INTERRUPT_WORDS']
+LANGUAGE = config.get('stt.language')
+MODEL = config.get('stt.model')
+VAD_THRESHOLD = config.get('stt.vad_threshold')
+VAD_WINDOW = config.get('stt.vad_window')
+MAX_PAUSE = config.get('stt.max_pause')
+INTERRUPT_WORDS = config.get('stt.interrupt_words')
 
 
 class STT(TranscriptEventListener):

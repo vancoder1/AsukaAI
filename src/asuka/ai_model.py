@@ -6,30 +6,18 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import ollama
 
-from utils import logging_config as lc
-from utils import json_handler as jh
-from utils import constants
-from utils.config_loader import load_settings_from_json
+from asuka import ROOT
+from asuka.utils import config
+from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-AI_MODEL_CONFIG_DEFS = {
-    'LLAMA_MODEL': ('llama.model', 'llama3.2'),
-    'SYSTEM_PROMPT': ('llama.system_prompt', 'You are a helpful AI assistant.'),
-    'HISTORY_DIR': ('llama.history_dir', 'data/chats'),
-    'SESSION_ID': ('llama.session_id', 'asuka_session'),
-    'MAX_TOKEN_LIMIT': ('llama.max_token_limit', 6144),
-    'CONTEXT_LENGTH': ('llama.context_length', 8192),
-}
-
-_config_values = load_settings_from_json(logger, jh.JsonHandler(constants.CONFIG_FILE_PATH), AI_MODEL_CONFIG_DEFS, "AIModel")
-
-LLAMA_MODEL = _config_values['LLAMA_MODEL']
-SYSTEM_PROMPT = _config_values['SYSTEM_PROMPT']
-HISTORY_DIR = _config_values['HISTORY_DIR']
-SESSION_ID = _config_values['SESSION_ID']
-MAX_TOKEN_LIMIT = _config_values['MAX_TOKEN_LIMIT']
-CONTEXT_LENGTH = _config_values['CONTEXT_LENGTH']
+LLAMA_MODEL = config.get('llama.model')
+SYSTEM_PROMPT = config.get('llama.system_prompt')
+HISTORY_DIR = os.path.join(ROOT, config.get('llama.history_dir'))
+SESSION_ID = config.get('llama.session_id')
+MAX_TOKEN_LIMIT = config.get('llama.max_token_limit')
+CONTEXT_LENGTH = config.get('llama.context_length')
 
 SUMMARY_PROMPT = ("Here is what you remembered so far: {summary}\n\n"
                   "Here is the conversation you had after that:\n{conversation}\n\n"
