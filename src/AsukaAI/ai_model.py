@@ -120,12 +120,11 @@ class AIModel:
                      if "pulling" in status or "downloading" in status:
                           if progress.get("completed") and progress.get("total"):
                                 percent = round(progress['completed'] / progress['total'] * 100, 1)
-                                print(f"\rStatus: {status} - {percent}%", end="")
+                                logger.info(f"Pull Status: {status} - {percent}%")
                           else:
-                                print(f"\rStatus: {status}...", end="")
+                                logger.info(f"Pull Status: {status}...")
                      else:
-                          print(f"\rStatus: {status}") 
-            print() 
+                          logger.info(f"Pull Status: {status}")
             logger.info(f"Model '{self.model_name}' pulled successfully.")
             ollama.generate(model=self.model_name, prompt=".")
             logger.info(f"Model '{self.model_name}' confirmed available after pull.")

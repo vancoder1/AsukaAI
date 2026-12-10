@@ -60,8 +60,8 @@ class ConversationManager:
             logger.warning("process_input called with empty or whitespace-only text.")
             return
 
-        print(f'\nYOU: {input_text}\n', end="", flush=True)
-        print('AI: ', end='', flush=True)
+        logger.info(f'YOU: {input_text}')
+        print('AI: ', end='', flush=True)  # The reply itself is printed, everything else goes to the logger
 
         full_response = ""
         ai_encountered_error = False
@@ -70,12 +70,12 @@ class ConversationManager:
                 if chunk.startswith(constants.ERROR_MESSAGE_PREFIX): # Check AI stream errors
                     logger.error(f"Received error string from AI model stream: {chunk}")
                     error_message_display = " Sorry, I encountered an issue with that."
-                    print(error_message_display, end='', flush=True)
+                    logger.error(error_message_display)
                     ai_encountered_error = True
+                    print(error_message_display, end='', flush=True)
                     break
                 full_response += chunk
                 print(chunk, end='', flush=True)
-            print() # Newline after AI response
 
             if full_response and not ai_encountered_error:
                 self.tts.stream_inference(full_response)
@@ -139,7 +139,7 @@ class Application:
                     if input_text and input_text.startswith(constants.ERROR_MESSAGE_PREFIX):
                         logger.error(f"STT Error received: {input_text}")
                         error_msg_content = input_text[len(constants.ERROR_MESSAGE_PREFIX):].strip()
-                        print(f"\n[Speech Recognition Error: {error_msg_content}]", flush=True)
+                        logger.error(f"Speech Recognition Error: {error_msg_content}")
                     elif input_text: # Valid transcription
                         self.manager.process_input(input_text)
                     else: # Silence or empty transcription
@@ -147,11 +147,11 @@ class Application:
 
                 except RuntimeError as e: # Catch specific errors that might allow continuation
                     logger.error(f"Runtime error in conversation loop: {e}", exc_info=True)
-                    print(f"\nA critical error occurred: {e}. Attempting to continue after a pause...", flush=True)
+                    logger.error(f"A critical error occurred: {e}. Attempting to continue after a pause...")
                     time.sleep(constants.RUNTIME_ERROR_WAIT_SECONDS)
                 except Exception as e: # Catch other unexpected errors in the loop
                     logger.error(f"Unexpected error in conversation loop: {e}", exc_info=True)
-                    print("\n[An unexpected error occurred in the loop. Trying to continue...]", flush=True)
+                    logger.error("An unexpected error occurred in the loop. Trying to continue...")
                     time.sleep(constants.UNEXPECTED_LOOP_ERROR_WAIT_SECONDS)
 
         except SystemExit as se_obj:
@@ -159,11 +159,11 @@ class Application:
             exit_code = se_obj.code if se_obj.code is not None else 0
         except RuntimeError as e:
             logger.critical(f"Fatal error during initialization: {e}", exc_info=constants.DEBUG_MODE)
-            print(f"\nFATAL ERROR: Could not initialize application. {e}", file=sys.stderr, flush=True)
+            logger.critical(f"FATAL ERROR: Could not initialize application. {e}")
             exit_code = 1
         except Exception as e:
             logger.critical(f"Unexpected fatal error during setup: {e}", exc_info=True)
-            print(f"\nUNEXPECTED FATAL ERROR: {e}", file=sys.stderr, flush=True)
+            logger.critical(f"UNEXPECTED FATAL ERROR: {e}")
             exit_code = 1
         finally:
             logger.info("Entering final cleanup phase (Application.run finally block)...")

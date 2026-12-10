@@ -93,5 +93,4 @@ def configure_logger(name: str, log_dir: str = 'logs',
     # or rely on it being logged correctly after setup. For simplicity:
     logger.log(logging.DEBUG if constants.DEBUG_MODE else logging.INFO, init_log_message)
 
-
     return logger
