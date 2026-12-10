@@ -1,36 +1,37 @@
 # AsukaAI
 
 AsukaAI is your personal offline AI companion, ensuring privacy while offering powerful features. This local AI waifu seamlessly integrates speech-to-text, text generation, and text-to-speech functionalities:
-- **faster-whisper** with push-to-talk for speech-to-text
-- **Ollama** with Llama 3.2 under the hood for text generation, through LangChain
-- **Kokoro** for text-to-speech
+- **Moonshine** for streaming speech-to-text, hands-free, with **Smart Turn** to tell when you're done talking
+- **Ollama** with Llama 3.2 by default for text generation, any other Ollama model works too
+- **Kokoro** voices through Moonshine for text-to-speech
 
 ## 🌟 Features
 
 - **Privacy**: All processing is done locally on your machine, ensuring your data never leaves your device.
-- **Customizability**: Pick your own Ollama model, system prompt and voice in one config file.
-- **Modular Design**: Each component (STT, text generation, TTS) can be independently configured and customized.
-- **User-friendly**: Easy to set up and use with straightforward installation and configuration.
-- **Real-time processing**: The reply streams in as it is generated and is spoken right after, enabling almost seamless interaction with AI.
+- **Hands-free**: Just talk. Asuka answers when you finish, and a pause in the middle of a sentence doesn't cut you off.
+- **Interruptions**: Talk over her and she stops. Coughs, background noise and her own voice coming back through the speakers don't.
+- **Real-time processing**: Everything streams. Your words are transcribed while you speak, and she starts talking while the rest of the reply is still being written.
 - **Long-term memory**: AI remembers and recalls information across sessions, enabling personalized and context-aware interactions, all while keeping data stored locally.
+- **Runs anywhere**: Windows, Linux and macOS, with or without a GPU.
+- **Customizability**: Pick your own Ollama model, system prompt and voice in one config file.
 - **Text mode**: Type to Asuka instead of talking when you can't use a microphone.
 
 ## 🖥️ System Requirements
 
 ### Minimum Requirements:
 - **VRAM**: 0GB (GPU not required)
-- **RAM**: 16GB
-- **Free Disk Space**: 10GB
+- **RAM**: 8GB
+- **Free Disk Space**: 5GB
 
 ### Recommended Requirements:
-- **VRAM**: 12GB
+- **VRAM**: 4GB
 - **RAM**: 16GB
-- **Free Disk Space**: 10GB
+- **Free Disk Space**: 5GB
 
 #### Notes:
-- **GPU**: Nvidia GPU recommended; CPU can be used if Nvidia GPU is not available.
-- **AMD GPUs** Not supported yet.
-- **OS**: Windows is preferable; Linux and macOS have not been tested yet.
+- **GPU**: Only Ollama uses it, the voice always runs on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs, and falls back to the CPU without one.
+- **CPU**: Speech recognition keeps about two cores busy while it listens, so a 4 core CPU or better is best.
+- **OS**: Windows 10 or 11 (x64), Linux on x64 or ARM64 with glibc 2.34 or newer (Ubuntu 22.04 and up), and macOS 15 or newer on Apple Silicon. Intel Macs and Windows on ARM are not supported by Moonshine.
 
 ## 🚀 Installation
 
@@ -40,7 +41,10 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
 
 2. **Ollama**: Ensure Ollama is installed and running. Download it here [Ollama](https://ollama.com/).
 
-3. **Nvidia driver** (if using GPU): The CUDA build of PyTorch brings its own CUDA libraries, an up to date driver is enough.
+3. **PortAudio** (Linux only): Needed for the microphone and speakers. On Debian or Ubuntu:
+    ```sh
+    sudo apt install libportaudio2
+    ```
 
 ### Steps
 
@@ -50,24 +54,35 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     cd AsukaAI
     ```
 
-2. **Install everything using install.bat**:
-    ```sh
-    .\install.bat
-    ```
-    - Pick the PyTorch build when asked: CUDA 12.8 for RTX 20 series and newer, CUDA 12.6 for older Nvidia GPUs like the GTX 10 series, or CPU only.
+2. **Install everything**:
+    - Windows:
+      ```sh
+      .\install.bat
+      ```
+    - Linux and macOS:
+      ```sh
+      ./install.sh
+      ```
 
-3. **Wait for the installation to complete**. The first launch also downloads the Llama model, the Whisper model and the Kokoro voice model.
+3. **Wait for the installation to complete**. The first launch also downloads the Llama model, the Moonshine speech model, the voice and Smart Turn.
 
 ## 📖 Usage
 
 1. **Start the Application**:
-    ```sh
-    .\start.bat
-    ```
+    - Windows:
+      ```sh
+      .\start.bat
+      ```
+    - Linux and macOS:
+      ```sh
+      ./start.sh
+      ```
 
-2. **Speech-to-Text**:
-    - Hold `X` while you speak and release it when you are done.
-    - faster-whisper transcribes your recording and sends it to Asuka.
+2. **Talking**:
+    - Just start talking once it says it's listening, there is no key to hold.
+    - Asuka answers as soon as you finish. If you stop to think in the middle of a sentence she waits for you.
+    - To interrupt her, just talk. It takes two words she hasn't just said herself, so "wait, stop" works but a lone "stop" doesn't. That one gets an answer once she's done instead.
+    - Headphones work best. On speakers her own voice can drown out a short word said over it.
 
 3. **Text Generation**:
     - Llama 3.2 provides human-like interaction. If you prefer a different model, change `llama.model` in `config/config.json`.
@@ -75,8 +90,8 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     - Asuka's personality lives in `llama.system_prompt` in the same file.
 
 4. **Text-to-Speech**:
-    - The reply is spoken with Kokoro as soon as it is generated.
-    - To change the voice, set `tts.voice` to any voice from the [Kokoro voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md).
+    - She starts speaking as soon as the first sentence of the reply is ready.
+    - To change the voice, set `tts.voice` to another voice, like `"kokoro_af_bella"` or `"piper_en_US-amy-medium"`. A missing voice is downloaded on start, and the error lists every voice there is.
 
 5. **Text Mode**:
     - Type instead of talking:
@@ -87,28 +102,34 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     - `--mute` turns the voice off and `--session NAME` keeps the chat in a separate history, so it doesn't end up in Asuka's memory.
 
 6. **Updating**:
-    ```sh
-    .\update.bat
-    ```
-    - If an update changes the Python or PyTorch version, run `.\install.bat` again, otherwise a GPU setup ends up with the CPU build of PyTorch.
+    - Windows:
+      ```sh
+      .\update.bat
+      ```
+    - Linux and macOS:
+      ```sh
+      ./update.sh
+      ```
+    - If an update changes the Python version, run the installer again.
+    - Chat history from older versions is converted on the first start, and the original stays next to it as a `.bak` file.
 
 7. **Configuration**:
     - You can customize various settings in the `config/config.json` file:
     ```json
     {
         "stt": {
-            "model_size": "base.en",
-            "device": "cpu",
-            "compute_type": "int8",
-            "ptt_key": "x",
             "language": "en",
-            "beam_size": 5
+            "model": "medium-streaming",
+            "vad_threshold": 0.5,
+            "vad_window": 0.25,
+            "max_pause": 2.0,
+            "interrupt_words": 2
         },
 
         "tts": {
-            "lang_code": "a",
-            "voice": "af_heart",
-            "device": "cuda"
+            "language": "en_us",
+            "voice": "kokoro_af_heart",
+            "speed": 1.0
         },
 
         "llama": {
@@ -116,17 +137,25 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
             "system_prompt": "You are a female AI. User is your creator. Your name is Asuka. ...",
             "history_dir": "data/chats",
             "session_id": "asuka_session",
-            "max_token_limit": 8192
+            "max_token_limit": 6144,
+            "context_length": 8192
         }
     }
     ```
-    - **stt.model_size**: Whisper model for speech-to-text, such as `"base.en"`, `"small.en"` or `"distil-large-v3"`.
-    - **stt.device**: `"cpu"` or `"cuda"`. On the GPU Whisper uses the CUDA libraries that come with PyTorch, set `compute_type` to `"float16"` there.
-    - **stt.ptt_key**: The push-to-talk key.
-    - **tts.voice**: Kokoro voice, `lang_code` has to match it (`"a"` for American English voices).
+    - **stt.model**: Moonshine model for speech-to-text, `"medium-streaming"`, `"small-streaming"` or `"tiny-streaming"`.
+    - **stt.vad_threshold**: How sure it has to be that someone is talking, from 0 to 1. Raise it in a noisy room.
+    - **stt.vad_window**: How many seconds of audio the voice detection looks at. Shorter reacts quicker.
+    - **stt.max_pause**: How many seconds she waits when you stop in the middle of a sentence.
+    - **stt.interrupt_words**: How many new words it takes to interrupt her while she talks.
+    - **tts.voice**: Kokoro or Piper voice, `tts.language` has to match it.
+    - **tts.speed**: How fast she talks.
     - **llama.model**: Any model from the Ollama library.
     - **llama.history_dir** and **llama.session_id**: Where the long-term memory is stored, `data/chats/asuka_session.json` by default.
     - **llama.max_token_limit**: Once the chat history grows past this, older messages are summarized.
+    - **llama.context_length**: How much text the model sees at once. Keep it above `max_token_limit`.
+
+#### Tip for slower machines:
+- Set `stt.model` to `"small-streaming"` and `llama.model` to `"llama3.2:1b"`.
 
 ## 🤝 Contributing
 
@@ -138,10 +167,10 @@ This project is licensed under the [Apache License 2.0](LICENSE).
 
 ## 🙏 Acknowledgements
 
-- [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- [Moonshine Voice](https://github.com/moonshine-ai/moonshine)
+- [Smart Turn](https://github.com/pipecat-ai/smart-turn)
 - [Ollama](https://github.com/ollama/ollama)
 - [Kokoro](https://github.com/hexgrad/kokoro)
-- [LangChain](https://github.com/langchain-ai/langchain)
 
 ## 📬 Contact
 

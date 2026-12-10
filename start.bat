@@ -32,14 +32,10 @@ cd /d "%~dp0" || (
 
 :: Dependency Check
 echo Verifying dependencies...
-python -c "import torch, faster_whisper, kokoro" 2>nul || (
+python -c "import moonshine_voice, onnxruntime, ollama" 2>nul || (
     echo [ERROR] Missing dependencies - run install.bat
     goto end
 )
-
-:: GPU Check
-echo Checking GPU availability...
-python -c "import torch; print('GPU available:', torch.cuda.is_available())"
 
 :: Launch Application
 echo Starting Asuka...

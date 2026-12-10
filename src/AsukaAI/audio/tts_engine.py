@@ -1,149 +1,181 @@
+import collections
+import re
+import threading
 import time
-import sounddevice as sd
+from typing import Any, Iterable, Iterator, Optional, Set
+
 import numpy as np
-from typing import Optional
+import sounddevice as sd
+from moonshine_voice import MoonshineError, TextToSpeech
+
 from utils import logging_config as lc
 from utils import json_handler as jh
 from utils import constants
 from utils.config_loader import load_settings_from_json
 
-try:
-    from kokoro import KPipeline # Assuming this is correctly installed
-except ImportError as e:
-    # Log this critical error if logger is already configured, or print and raise
-    # This allows the program to at least start and log the problem if KPipeline is missing.
-    initial_logger = lc.configure_logger(__name__) # Configure logger early for this
-    initial_logger.critical(f"Failed to import KPipeline from kokoro: {e}. TTS will not function.", exc_info=True)
-    # KPipeline = None # Or raise an error immediately
-    raise RuntimeError(f"KPipeline import failed. TTS unavailable. Error: {e}") from e
-
-
-logger = lc.configure_logger(__name__) # Logger level will respect DEBUG_MODE
-
-# --- Configuration Loading ---
-CONFIG_FILE = constants.CONFIG_FILE_PATH
+logger = lc.configure_logger(__name__)
 
 TTS_CONFIG_DEFS = {
-    'LANG_CODE': ('tts.lang_code', 'a'),
-    'VOICE': ('tts.voice', 'af_heart'),
-    'DEVICE': ('tts.device', 'cpu'),
+    'LANGUAGE': ('tts.language', 'en_us'),
+    'VOICE': ('tts.voice', 'kokoro_af_heart'),
+    'SPEED': ('tts.speed', 1.0),
 }
 
-tts_json_handler = jh.JsonHandler(CONFIG_FILE)
-_config_values = load_settings_from_json(logger, tts_json_handler, TTS_CONFIG_DEFS, "TTS")
+_config_values = load_settings_from_json(logger, jh.JsonHandler(constants.CONFIG_FILE_PATH), TTS_CONFIG_DEFS, "TTS")
 
-LANG_CODE = _config_values['LANG_CODE']
+LANGUAGE = _config_values['LANGUAGE']
 VOICE = _config_values['VOICE']
-DEVICE = _config_values['DEVICE']
+SPEED = _config_values['SPEED']
 
-# --- Constants ---
-SAMPLE_RATE = 24000
-CHANNELS = 1
-AUDIO_DTYPE = np.float32
+# Emoji and markdown symbols, the voice would read them out
+UNSPEAKABLE = re.compile('[#_`☀-➿️‍\U0001f000-\U0001faff]')
+
+
+def _speakable(pieces: Iterable[str]) -> Iterator[str]:
+    in_action = False
+    for piece in pieces:
+        kept = ''
+        # Skip *smiles* and other actions, even when the stars come in different tokens
+        for char in piece:
+            if char == '*':
+                in_action = not in_action
+            elif not in_action:
+                kept += char
+        kept = UNSPEAKABLE.sub('', kept)
+        if kept:
+            yield kept
+
+
+def _resample(samples: np.ndarray, from_rate: int, to_rate: int) -> np.ndarray:
+    if from_rate == to_rate:
+        return samples
+    length = round(len(samples) * to_rate / from_rate)
+    return np.interp(np.linspace(0, len(samples) - 1, length), np.arange(len(samples)), samples).astype(np.float32)
+
 
 class TTS:
     def __init__(self,
-                 lang_code: str = LANG_CODE,
-                 voice: str = VOICE):
-        self.lang_code = lang_code
+                 language: str = LANGUAGE,
+                 voice: str = VOICE,
+                 speed: float = SPEED):
+        self.language = language
         self.voice = voice
-        self.pipeline: Optional[KPipeline] = None # Initialize as Optional
-        if KPipeline is not None: # Check if import was successful
-            self.pipeline = self._initialize_pipeline()
-            logger.info(f"TTS initialized with lang_code='{self.lang_code}', voice='{self.voice}'")
-            logger.info(f"Audio playback configured for {SAMPLE_RATE} Hz, {CHANNELS} channel(s), dtype='{AUDIO_DTYPE.__name__}'")
-        else:
-            logger.error("Kokoro KPipeline not available. TTS functionality will be disabled.")
+        self.speed = speed
+        self.first_audio_at: Optional[float] = None
+        self.last_audio_at = 0.0
+        self._queue = collections.deque()
+        self._position = 0
+        self._spoken = []
+        self._words: Set[str] = set()
+        self._previous_words: Set[str] = set()
+        self._speaking = False
+        self._stopped = False
+        self._played = threading.Event()
+        self._lock = threading.Lock()
+        self.engine = self._initialize_engine()
+        self.sample_rate = self._warm_up()
+        self.player = self._initialize_player()
 
-
-    def _initialize_pipeline(self) -> Optional[KPipeline]:
-        if KPipeline is None:
-            return None
+    def _initialize_engine(self) -> TextToSpeech:
+        logger.info(f'Loading TTS voice {self.voice}...')
         try:
-            repo_id = 'hexgrad/Kokoro-82M'
-            logger.info(f"Initializing KokoroTTS pipeline (repo='{repo_id}', lang='{self.lang_code}')...")
-            start_time = time.time()
-            pipeline = KPipeline(repo_id=repo_id, lang_code=self.lang_code)
-            end_time = time.time()
-            logger.info(f"KokoroTTS pipeline initialized successfully in {end_time - start_time:.2f} seconds.")
-            return pipeline
-        except Exception as e:
-            logger.error(f'Fatal: Failed to initialize KokoroTTS pipeline: {e}', exc_info=True)
-            # Depending on desired behavior, could raise RuntimeError or allow graceful degradation
-            # For now, let's allow degradation, self.pipeline will remain None or error state
-            raise RuntimeError("TTS Pipeline initialization failed.") from e # Or return None and handle
+            return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
+        except MoonshineError as e:
+            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
+            raise
 
-    def stream_inference(self, text: str, speed: float = 1.0):
-        if not self.pipeline:
-            logger.error("TTS pipeline not initialized. Cannot perform inference.")
-            # Optionally, provide a silent failure or a specific error sound/message
-            return
-        if not text.strip():
-            logger.warning("stream_inference called with empty text.")
-            return
+    def _warm_up(self) -> int:
+        _, sample_rate = self.engine.synthesize('Hello.')
+        return sample_rate
 
-        logger.info(f"Starting streaming inference (Speed: {speed}) for text: '{text[:50]}...'")
+    def _initialize_player(self) -> sd.OutputStream:
         try:
-            generator = self.pipeline(
-                text=text,
-                voice=self.voice,
-                speed=speed,
-                split_pattern=r'(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?|\!)\s'
-            )
-            with sd.OutputStream(samplerate=SAMPLE_RATE,
-                                 channels=CHANNELS,
-                                 dtype=AUDIO_DTYPE) as stream:
-                if constants.DEBUG_MODE:
-                    logger.debug(f"Audio stream opened ({stream.samplerate} Hz, {stream.channels} channels, {stream.dtype})")
-                
-                start_time = time.time()
-                total_samples = 0
-                first_chunk_received = False
-
-                for i, (gs, ps, audio_chunk_data) in enumerate(generator):
-                    audio_chunk = audio_chunk_data # Assuming audio_chunk_data is the numpy array
-                    if audio_chunk is not None and len(audio_chunk) > 0:
-                        if not first_chunk_received:
-                             if constants.DEBUG_MODE: logger.debug("First audio chunk received.")
-                             first_chunk_received = True
-                        if not isinstance(audio_chunk, np.ndarray):
-                           audio_chunk = np.array(audio_chunk, dtype=AUDIO_DTYPE)
-                        if audio_chunk.dtype != AUDIO_DTYPE: # Use direct comparison
-                            logger.warning(f"Audio chunk {i} has dtype {audio_chunk.dtype}, converting to {AUDIO_DTYPE.__name__}")
-                            audio_chunk = audio_chunk.astype(AUDIO_DTYPE)
-                        stream.write(audio_chunk)
-                        total_samples += len(audio_chunk)
-                        if constants.DEBUG_MODE:
-                            logger.debug(f"Played chunk {i}, length: {len(audio_chunk)} samples ({len(audio_chunk)/SAMPLE_RATE:.2f}s)")
-                    elif constants.DEBUG_MODE:
-                        logger.debug(f"Received empty or None audio chunk {i}")
-                
-                end_time = time.time()
-                if total_samples > 0:
-                    total_duration = total_samples / SAMPLE_RATE
-                    processing_time = end_time - start_time
-                    logger.info(f"Streaming finished. Total audio duration: {total_duration:.2f}s. Processing time: {processing_time:.2f}s.")
-                    if constants.DEBUG_MODE: logger.debug(f"Waiting for audio buffer to clear (latency: {stream.latency:.3f}s)...")
-                    sd.sleep(int(stream.latency * 1000 * 1.5)) # Wait for buffer to play out
-                    if constants.DEBUG_MODE: logger.debug("Buffer clear wait finished.")
-                else:
-                     logger.info("Streaming finished. No audio data was generated or played.")
-        except sd.PortAudioError as pae:
-             logger.error(f"PortAudioError during streaming: {pae}", exc_info=True)
-             # Potentially raise to inform main loop or try to recover audio device
-        except AttributeError as ae: # If self.pipeline is None and somehow used
-            logger.error(f"TTS pipeline attribute error (likely not initialized): {ae}", exc_info=constants.DEBUG_MODE)
-        except Exception as e:
-            logger.error(f"Error during streaming inference for text '{text[:50]}...': {e}", exc_info=True)
-        finally:
-            if constants.DEBUG_MODE: logger.debug("Stream inference function finished.")
-
-    def close(self):
-        logger.info("Closing TTS engine resources...")
-        if hasattr(sd, 'stop'): # Stop any sounddevice activity if applicable
             try:
-                sd.stop()
-                if constants.DEBUG_MODE: logger.debug("Sounddevice stream stopped if active.")
-            except Exception as e:
-                logger.warning(f"Exception while trying to stop sounddevice: {e}", exc_info=constants.DEBUG_MODE)
-        logger.info("TTS engine cleanup complete.")
+                sd.check_output_settings(samplerate=self.sample_rate, channels=1, dtype='float32')
+                rate = self.sample_rate
+            except sd.PortAudioError:
+                # Some devices only play at their own rate, so the voice gets resampled to it
+                rate = int(sd.query_devices(kind='output')['default_samplerate'])
+            player = sd.OutputStream(samplerate=rate, channels=1, dtype='float32', latency='low', callback=self._play)
+            player.start()
+        except sd.PortAudioError as e:
+            logger.error(f'Failed to open audio output: {e}')
+            raise RuntimeError('Failed to open audio output')
+        return player
+
+    def _play(self, outdata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
+        outdata.fill(0)
+        filled = 0
+        with self._lock:
+            while filled < frames and self._queue:
+                if self._queue[0] is None:
+                    self._queue.popleft()
+                    self._played.set()
+                    continue
+                samples, text = self._queue[0]
+                if self._position == 0:
+                    self._spoken.append(text)
+                    if self.first_audio_at is None:
+                        self.first_audio_at = time.time()
+                count = min(frames - filled, len(samples) - self._position)
+                outdata[filled:filled + count, 0] = samples[self._position:self._position + count]
+                filled += count
+                self._position += count
+                if self._position == len(samples):
+                    self._queue.popleft()
+                    self._position = 0
+            if filled:
+                self.last_audio_at = time.time()
+
+    @property
+    def is_speaking(self) -> bool:
+        return self._speaking
+
+    def recent_words(self) -> Set[str]:
+        with self._lock:
+            return self._words | self._previous_words
+
+    def speak(self, pieces: Iterable[str]) -> str:
+        # A reply that got stopped halfway leaves its cancel behind, which would end this one right away
+        self.engine.cancel_stream()
+        self.engine.next_chunk()
+        with self._lock:
+            self._speaking = True
+            self._stopped = False
+            self.first_audio_at = None
+            self._spoken = []
+            self._previous_words, self._words = self._words, set()
+            self._played.clear()
+        for chunk in self.engine.stream(_speakable(pieces)):
+            if not chunk.samples:
+                continue
+            samples = _resample(np.asarray(chunk.samples, dtype=np.float32), chunk.sample_rate, self.player.samplerate)
+            with self._lock:
+                if self._stopped:
+                    break
+                self._queue.append((samples, chunk.text.strip()))
+                self._words.update(re.findall(r"[a-z']+", chunk.text.lower()))
+        with self._lock:
+            if not self._stopped:
+                # Tells the player the reply is over once everything before it has played
+                self._queue.append(None)
+        # Short waits so Ctrl+C still gets through on Windows
+        while not self._played.wait(0.1):
+            pass
+        with self._lock:
+            self._speaking = False
+            return ' '.join(text for text in self._spoken if text)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            self._queue.clear()
+            self._position = 0
+            self._played.set()
+        # Waits for the sentence being synthesized right now, so the speaker has to go quiet before this
+        self.engine.cancel_stream()
+
+    def close(self) -> None:
+        self.stop()
+        self.player.close()
+        self.engine.close()
