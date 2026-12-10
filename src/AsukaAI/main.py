@@ -11,6 +11,7 @@ logging.getLogger("langchain_core.callbacks.manager").setLevel(logging.ERROR)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # --- Standard Library Imports ---
+import argparse
 import time
 import signal
 import sys
@@ -28,13 +29,12 @@ logger = lc.configure_logger(__name__)
 
 # --- Conversation Manager ---
 class ConversationManager:
-    def __init__(self):
+    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None):
         logger.info("Initializing Conversation Manager components...")
         try:
-            # These initializations might raise RuntimeError if critical components fail
-            self.stt: PushToTalkSTT = self._initialize_stt()
-            self.asuka_ai: ai_model.AIModel = self._initialize_ai_model()
-            self.tts: tts_engine.TTS = self._initialize_tts()
+            self.stt: Optional[PushToTalkSTT] = None if text_mode else self._initialize_stt()
+            self.asuka_ai: ai_model.AIModel = self._initialize_ai_model(session_id or ai_model.SESSION_ID)
+            self.tts: Optional[tts_engine.TTS] = None if mute else self._initialize_tts()
             logger.info("Conversation Manager components initialized successfully.")
         except (RuntimeError, ConnectionError) as e:
              logger.error(f"Fatal error during Conversation Manager initialization: {e}", exc_info=True)
@@ -43,9 +43,9 @@ class ConversationManager:
              logger.error(f"Unexpected fatal error during Conversation Manager initialization: {e}", exc_info=True)
              raise RuntimeError(f"Unexpected initialization error: {e}") from e
 
-    def _initialize_ai_model(self) -> ai_model.AIModel:
-        logger.info('Initializing AI Model...')
-        return ai_model.AIModel()
+    def _initialize_ai_model(self, session_id: str) -> ai_model.AIModel:
+        logger.info(f"Initializing AI Model (session '{session_id}')...")
+        return ai_model.AIModel(session_id=session_id)
 
     def _initialize_tts(self) -> tts_engine.TTS:
         logger.info('Initializing TTS...')
@@ -76,8 +76,9 @@ class ConversationManager:
                     break
                 full_response += chunk
                 print(chunk, end='', flush=True)
+            print()
 
-            if full_response and not ai_encountered_error:
+            if self.tts and full_response and not ai_encountered_error:
                 self.tts.stream_inference(full_response)
             elif not full_response and not ai_encountered_error:
                  logger.warning("AI generated an empty response.")
@@ -107,7 +108,10 @@ class ConversationManager:
 
 # --- Application Class for Encapsulation ---
 class Application:
-    def __init__(self):
+    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None):
+        self.text_mode = text_mode
+        self.mute = mute
+        self.session_id = session_id
         self.manager: Optional[ConversationManager] = None
         self._setup_signal_handlers()
         self._running = True
@@ -128,11 +132,16 @@ class Application:
     def run(self) -> NoReturn:
         exit_code = 0
         try:
-            self.manager = ConversationManager() # Initialize components
+            self.manager = ConversationManager(self.text_mode, self.mute, self.session_id)
             logger.info("Application ready. Starting conversation loop...")
             while self._running:
                 try:
-                    input_text = self.manager.stt.get_transcription(timeout=None)
+                    if self.text_mode:
+                        input_text = self._read_typed_input()
+                        if input_text.lower() == 'exit':
+                            break
+                    else:
+                        input_text = self.manager.stt.get_transcription(timeout=None)
 
                     if not self._running: break # Check flag again after blocking call
 
@@ -173,10 +182,26 @@ class Application:
             logger.info(f"Program finished. Exiting with code {exit_code}.")
             sys.exit(exit_code)
 
+    def _read_typed_input(self) -> str:
+        while True:
+            try:
+                text = input('\nYOU: ').strip()
+            except EOFError:
+                return 'exit'
+            if text:
+                return text
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description='Talk to Asuka')
+    parser.add_argument('--text', action='store_true', help='Type to Asuka instead of using push-to-talk')
+    parser.add_argument('--mute', action='store_true', help="Don't speak the replies out loud")
+    parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
+    return parser.parse_args()
 
 def main_app_entry_point() -> NoReturn:
+    args = parse_args()
     logger.info(f"Application starting... (DEBUG_MODE: {'ON' if constants.DEBUG_MODE else 'OFF'})")
-    app = Application()
+    app = Application(args.text, args.mute, args.session)
     app.run()
 
 if __name__ == '__main__':
