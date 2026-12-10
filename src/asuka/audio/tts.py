@@ -8,6 +8,7 @@ import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TextToSpeech
 
+from asuka.audio import echo
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
@@ -18,7 +19,7 @@ VOICE = config.get('tts.voice')
 SPEED = config.get('tts.speed')
 
 # Emoji and markdown symbols, the voice would read them out
-UNSPEAKABLE = re.compile('[#_`☀-➿️‍\U0001f000-\U0001faff]')
+UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
 
 
 def _speakable(pieces: Iterable[str]) -> Iterator[str]:
@@ -58,7 +59,6 @@ class TTS:
         self._spoken = []
         self._words: Set[str] = set()
         self._previous_words: Set[str] = set()
-        self._speaking = False
         self._stopped = False
         self._played = threading.Event()
         self._lock = threading.Lock()
@@ -70,9 +70,10 @@ class TTS:
         logger.info(f'Loading TTS voice {self.voice}...')
         try:
             return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
-        except MoonshineError as e:
+        # OSError is a download that didn't go through
+        except (MoonshineError, OSError) as e:
             logger.error(f'Failed to load TTS voice {self.voice}: {e}')
-            raise
+            raise RuntimeError(f'Failed to load TTS voice {self.voice}')
 
     def _warm_up(self) -> int:
         _, sample_rate = self.engine.synthesize('Hello.')
@@ -117,10 +118,6 @@ class TTS:
             if filled:
                 self.last_audio_at = time.time()
 
-    @property
-    def is_speaking(self) -> bool:
-        return self._speaking
-
     def recent_words(self) -> Set[str]:
         with self._lock:
             return self._words | self._previous_words
@@ -130,7 +127,6 @@ class TTS:
         self.engine.cancel_stream()
         self.engine.next_chunk()
         with self._lock:
-            self._speaking = True
             self._stopped = False
             self.first_audio_at = None
             self._spoken = []
@@ -144,7 +140,7 @@ class TTS:
                 if self._stopped:
                     break
                 self._queue.append((samples, chunk.text.strip()))
-                self._words.update(re.findall(r"[a-z']+", chunk.text.lower()))
+                self._words.update(echo.words(chunk.text))
         with self._lock:
             if not self._stopped:
                 # Tells the player the reply is over once everything before it has played
@@ -153,7 +149,6 @@ class TTS:
         while not self._played.wait(0.1):
             pass
         with self._lock:
-            self._speaking = False
             return ' '.join(text for text in self._spoken if text)
 
     def stop(self) -> None:

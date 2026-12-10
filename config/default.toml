@@ -15,6 +15,7 @@ max_pause = 2.0
 interrupt_words = 2
 
 [tts]
+# en_us or en_gb for a British voice
 language = "en_us"
 # Kokoro or Piper voice, the language above has to match it
 voice = "kokoro_af_heart"

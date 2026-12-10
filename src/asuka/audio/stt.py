@@ -55,17 +55,18 @@ class STT(TranscriptEventListener):
 
     def _initialize_mic(self) -> MicTranscriber:
         logger.info(f'Loading STT model {self.model}...')
-        mic = (MicTranscriber()
-               .language(self.language)
-               .model_arch(string_to_model_arch(self.model))
-               # A shorter window than the default 0.5s starts lines sooner, which matters for interruptions
-               .options({'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window}))
-        mic.add_listener(self)
         try:
+            mic = (MicTranscriber()
+                   .language(self.language)
+                   .model_arch(string_to_model_arch(self.model))
+                   # A shorter window than the default 0.5s starts lines sooner, which matters for interruptions
+                   .options({'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window}))
+            mic.add_listener(self)
             return mic.load()
-        except MoonshineError as e:
+        # ValueError is a model name it doesn't know, OSError a download that didn't go through
+        except (MoonshineError, ValueError, OSError) as e:
             logger.error(f'Failed to load STT model {self.model}: {e}')
-            raise
+            raise RuntimeError(f'Failed to load STT model {self.model}')
 
     def start(self) -> None:
         try:

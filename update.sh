@@ -18,6 +18,13 @@ cd "$(dirname "$0")" || {
     exit 1
 }
 
+# A downloaded ZIP has no git history to pull into
+[ -e .git ] || {
+    echo "[ERROR] This folder is not a git clone"
+    echo "[HELP] Download the project again with: git clone https://github.com/vancoder1/AsukaAI.git"
+    exit 1
+}
+
 # uv may already be installed but not on PATH in this shell yet
 command -v uv >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
 command -v uv >/dev/null 2>&1 || {

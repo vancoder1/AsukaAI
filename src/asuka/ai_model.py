@@ -4,6 +4,7 @@ import shutil
 import threading
 from typing import Any, Dict, Generator, List, Optional, Tuple
 
+import httpx
 import ollama
 
 from asuka import ROOT
@@ -54,25 +55,29 @@ class AIModel:
             client.show(self.model_name)
         except ollama.ResponseError as re:
             if re.status_code != 404:
-                logger.error(f'Error: {re.error}')
-                raise
+                logger.error(f'Failed to find model {self.model_name}: {re.error}')
+                raise RuntimeError(f'Failed to find model {self.model_name}')
             logger.info(f'Model {self.model_name} not found, attempting to pull it...')
             self._pull_model(client)
-        except ConnectionError as ce:
+        except (ConnectionError, httpx.HTTPError) as ce:
             logger.error(f'Connection Error: {ce}')
-            raise
+            raise ConnectionError('Failed to connect to Ollama')
         return client
 
     def _pull_model(self, client: ollama.Client) -> None:
         try:
-            status = ''
+            shown = ''
             for progress in client.pull(self.model_name, stream=True):
-                if progress.status != status:
-                    status = progress.status
+                status = progress.status
+                if progress.total:
+                    # In steps of 10%, a big model would print thousands of lines otherwise
+                    status += f' {(progress.completed or 0) * 10 // progress.total * 10}%'
+                if status != shown:
+                    shown = status
                     logger.info(f'Pulling {self.model_name}: {status}')
-        except ollama.ResponseError as ep:
-            logger.error(f'Error pulling model: {ep.error}')
-            raise RuntimeError(f'Error pulling model: {ep.error}')
+        except (ollama.ResponseError, httpx.HTTPError) as ep:
+            logger.error(f'Failed to pull model {self.model_name}: {ep}')
+            raise RuntimeError(f'Failed to pull model {self.model_name}')
 
     def _load_history(self) -> Tuple[str, List[Dict[str, str]]]:
         if not os.path.exists(self.history_path):
@@ -108,14 +113,21 @@ class AIModel:
 
     def _warm_up(self) -> None:
         logger.info(f'Loading {self.model_name}...')
-        # Also puts the system prompt and history into Ollama's cache, so the first reply is quick
-        self._chat(self._messages_for('')[:-1], num_predict=1)
+        try:
+            # Also puts the system prompt and history into Ollama's cache, so the first reply is quick
+            self._chat(self._messages_for('')[:-1], num_predict=1)
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+            logger.error(f'Failed to load {self.model_name}: {e}')
+            raise RuntimeError(f'Failed to load {self.model_name}')
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
         response = self._chat(self._messages_for(input_text), stream=True)
         try:
             for part in response:
                 yield part.message.content
+        except (ollama.ResponseError, httpx.HTTPError) as e:
+            # Not worth quitting over, the reply just ends here and the next one tries again
+            logger.error(f'Failed to get a reply from {self.model_name}: {e}')
         finally:
             # Closing the request is what makes Ollama stop generating
             response.close()
@@ -147,7 +159,7 @@ class AIModel:
             prompt = SUMMARY_PROMPT.format(summary=self.summary or 'nothing yet', conversation=conversation)
         try:
             response = self._chat([{'role': 'user', 'content': prompt}])
-        except (ollama.ResponseError, ConnectionError) as e:
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to summarize older messages: {e}')
             return
         summary = response.message.content.strip()
@@ -164,5 +176,5 @@ class AIModel:
             self._summary_thread.join()
         try:
             self.client.generate(model=self.model_name, keep_alive=0)
-        except (ollama.ResponseError, ConnectionError) as e:
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to unload {self.model_name}: {e}')

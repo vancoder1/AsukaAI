@@ -29,6 +29,7 @@ name = "asukaai"
 version = "1.0.2"
 source = { editable = "." }
 dependencies = [
+    { name = "httpx" },
     { name = "moonshine-voice" },
     { name = "numpy" },
     { name = "ollama" },
@@ -38,6 +39,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "moonshine-voice", specifier = ">=0.1.6" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "ollama", specifier = ">=0.6.5" },

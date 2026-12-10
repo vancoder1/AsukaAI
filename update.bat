@@ -23,6 +23,13 @@ cd /d "%~dp0" || (
     goto end
 )
 
+:: A downloaded ZIP has no git history to pull into
+if not exist ".git" (
+    echo [ERROR] This folder is not a git clone
+    echo [HELP] Download the project again with: git clone https://github.com/vancoder1/AsukaAI.git
+    goto end
+)
+
 :: uv may already be installed but not on PATH in this window yet
 where uv >nul 2>nul || set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 where uv >nul 2>nul || (

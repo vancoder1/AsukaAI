@@ -1,5 +1,4 @@
 import os
-import urllib.error
 import urllib.request
 
 import numpy as np
@@ -64,13 +63,15 @@ class SmartTurn:
             os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
             try:
                 urllib.request.urlretrieve(MODEL_URL, f'{self.model_path}.part')
-            except urllib.error.URLError as e:
+            except OSError as e:
                 logger.error(f'Failed to download Smart Turn model: {e}')
-                raise
+                raise ConnectionError('Failed to download Smart Turn model')
             os.replace(f'{self.model_path}.part', self.model_path)
         options = ort.SessionOptions()
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.inter_op_num_threads = 1
+        # Every core is a bit faster on an idle PC, but 3x slower than 4 threads once a game or her own STT is busy
+        options.intra_op_num_threads = 4
         return ort.InferenceSession(self.model_path, sess_options=options, providers=['CPUExecutionProvider'])
 
     def is_complete(self, audio: np.ndarray) -> float:

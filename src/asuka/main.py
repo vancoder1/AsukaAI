@@ -5,8 +5,6 @@ import threading
 import time
 from typing import Any, Generator, Iterable, Optional, Tuple
 
-from moonshine_voice import MoonshineError
-
 from asuka import ai_model
 from asuka.audio import echo
 from asuka.utils import logging_config as lc
@@ -32,13 +30,22 @@ class ConversationManager:
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
-        from asuka.audio import tts
         logger.info('Initializing TTS...')
+        try:
+            from asuka.audio import tts
+        # On Linux that's usually PortAudio not being installed
+        except OSError as e:
+            logger.error(f'Failed to load TTS: {e}')
+            raise RuntimeError('Failed to load TTS')
         return tts.TTS()
 
     def _initialize_stt(self) -> Any:
-        from asuka.audio import stt
         logger.info('Initializing STT...')
+        try:
+            from asuka.audio import stt
+        except OSError as e:
+            logger.error(f'Failed to load STT: {e}')
+            raise RuntimeError('Failed to load STT')
         return stt.STT(lambda text, start, end: self.turns.put((text, start, end)), self._on_text)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
@@ -160,7 +167,7 @@ def main() -> None:
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
-    except (ConnectionError, RuntimeError, MoonshineError):
+    except (ConnectionError, RuntimeError):
         # Already logged where it happened
         sys.exit(1)
     finally:

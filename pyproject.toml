@@ -6,6 +6,7 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = "==3.12.*"
 dependencies = [
+    "httpx>=0.29.0",
     "moonshine-voice>=0.1.6",
     "numpy>=2.5.5",
     "ollama>=0.6.5",

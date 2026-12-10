@@ -50,7 +50,7 @@ uv run --locked python -c "import moonshine_voice, onnxruntime, ollama; print('M
 
 :: Ollama Check
 ollama --version >nul 2>&1 || (
-    echo [WARNING] Ollama not detected - some features may not work
+    echo [WARNING] Ollama not found - Asuka needs it to talk
     echo Download from: https://ollama.com/download
 )
 
