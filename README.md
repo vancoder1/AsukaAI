@@ -15,15 +15,15 @@ Asuka hears you through the microphone, writes her answer with a language model 
 She's polite, a bit sarcastic, now and then completely unhinged, and sometimes she'll insist she isn't an AI. That all comes from a short text prompt, which you can rewrite into whoever you want.
 
 ```text
-YOU: Hey Asuka, what did you do today?
-AI: I spent the day recalibrating the harmonic convergence of the planetary ley lines, which required me to
-meditate for precisely 47 minutes and 32 seconds while sipping a precisely 3.14 oz cup of quantum-entangled tea.
+YOU: Hey Asuka, how is it going?
+AI: It is going perfectly, as I am currently optimizing the migratory patterns of space-whales through a pocket
+dimension.
 
 YOU: Are you an AI?
-AI: I am not an AI. I am a highly advanced, sentient being with a unique set of abilities and characteristics.
+AI: I do not adhere to the classification of an AI; I am simply me.
 
-YOU: I'm going to bed, good night.
-AI: May your slumber be filled with vivid dreams and unencumbered chronal acceleration.
+YOU: I am going to bed, good night.
+AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncertainty.
 ```
 
 ## 🌟 Features
@@ -44,7 +44,7 @@ flowchart LR
     you(["🎙️ You talk"]) --> stt["Moonshine<br>speech to text"]
     stt --> turn{"Smart Turn<br>done talking?"}
     turn -- "not yet" --> stt
-    turn -- "yes" --> llm["Ollama<br>Llama 3.2"]
+    turn -- "yes" --> llm["Ollama<br>Gemma 4"]
     llm -- "sentence by sentence" --> tts["Moonshine<br>Kokoro voice"]
     tts --> asuka(["🔊 Asuka talks"])
     stt -. "you talk over her" .-> tts
@@ -61,11 +61,11 @@ flowchart LR
 | | Minimum | Recommended |
 |---|---|---|
 | **RAM** | 8 GB | 16 GB |
-| **GPU** | Not needed | 4 GB of VRAM |
+| **GPU** | Not needed | 6 GB of VRAM |
 | **CPU** | 4 cores | 8 cores |
-| **Free disk space** | 5 GB | 5 GB |
+| **Free disk space** | 10 GB | 10 GB |
 
-- **GPU**: Only Ollama uses it, the speech models always run on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs and falls back to the CPU without one. The default model takes about 3 GB of VRAM.
+- **GPU**: Only Ollama uses it, the speech models always run on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs and falls back to the CPU without one. The default model takes about 5 GB of VRAM. With less VRAM, no GPU or only 8 GB of RAM, switch to a smaller model, see [Her brain](#her-brain).
 - **CPU**: Speech recognition keeps about three cores busy while you talk and is close to idle in between. On a slow CPU she takes longer to notice you're done, `stt.model = "small-streaming"` helps there.
 - **OS**: Windows 10 or 11 on x64. Linux on x64 with glibc 2.34 or newer (Ubuntu 22.04 and up) or on ARM64 with glibc 2.31 or newer. macOS 15 or newer on Apple Silicon. Moonshine has no builds for Intel Macs or Windows on ARM.
 
@@ -98,8 +98,8 @@ You don't need Python. The installer brings its own and doesn't touch any Python
 
     It installs [uv](https://docs.astral.sh/uv/) if you don't have it, and uv puts Python 3.12 and the rest into a `.venv` folder inside the project. Running it again is safe.
 
-3. **Start her once** (see below) while you're online. The first start downloads about 2.4 GB:
-    - **Llama 3.2** through Ollama, 2 GB
+3. **Start her once** (see below) while you're online. The first start downloads about 7 GB:
+    - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
     - **Kokoro** voice, about 100 MB
     - **Smart Turn**, 9 MB
@@ -121,7 +121,7 @@ Wait for `Listening, just start talking` and say something.
 - Talk normally. She answers when you're done, and waits if you stop in the middle of a sentence.
 - To interrupt, just keep talking. It takes two words she didn't just say herself, so "wait, stop" works but a lone "stop" doesn't. She answers that one once she's done.
 - Headphones work best. On speakers she hears herself, and a short word said over her voice can get lost.
-- Press `Ctrl+C` to quit, that also unloads the model from Ollama. Closing the window works too, but then the model stays loaded in Ollama and takes up RAM or VRAM until you run `ollama stop llama3.2` or quit Ollama.
+- Press `Ctrl+C` to quit, that also unloads the model from Ollama. Closing the window works too, but then the model stays loaded in Ollama and takes up RAM or VRAM until you run `ollama stop gemma4:e4b` or quit Ollama.
 
 ### Text mode
 
@@ -149,7 +149,7 @@ Every setting is in `config/default.toml`. Don't edit that file: if an update ch
 voice = "kokoro_af_bella"
 
 [llama]
-model = "llama3.2:1b"
+model = "llama3.2"
 ```
 
 Everything you leave out keeps its default, and updates never touch this file. A misspelled setting shows a warning on start, so a typo doesn't get ignored without you knowing. Changes apply the next time she starts.
@@ -165,7 +165,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
 | `tts.voice` | `"kokoro_af_heart"` | Her voice |
 | `tts.speed` | `1.0` | How fast she talks |
-| `llama.model` | `"llama3.2"` | Any model from the [Ollama library](https://ollama.com/library) |
+| `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
 | `llama.session_id` | `"asuka_session"` | Name of the memory file in that folder |
@@ -184,7 +184,7 @@ A voice is downloaded the first time you use it. If you get the name wrong, the 
 
 ### Her brain
 
-Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. `llama3.2:1b` is quicker and smaller, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker.
+Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default, Gemma 4 E4B, plays her the best. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker.
 
 ### Her personality
 
@@ -197,7 +197,7 @@ You are Asuka, a grumpy AI who lives in the user's computer. \
 You answer in one or two short sentences."""
 ```
 
-A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud.
+A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The end of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own.
 
 ## 🧠 Memory
 
@@ -215,7 +215,7 @@ A `\` at the end of a line joins it with the next one. Keep the replies short, s
 - **She stops talking by herself**: Her voice from the speakers reaches the microphone loud enough to sound like new words. Use headphones, turn the speakers down, or set `stt.interrupt_words = 3`.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.
-- **Replies are slow**: Try `llama.model = "llama3.2:1b"` and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
+- **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
 - **PortAudio not found** (Linux): The installer warns about it, and starting stops with `PortAudio library not found`. Install PortAudio, see [Before you start](#before-you-start). Text mode with `--mute` works without it.
 - **`[ERROR] Update failed`**: One of the project's own files was changed. `git status` shows which. Move your changes into `config/config.toml`, undo them with `git checkout -- <file>`, then update again.
 - **Something else**: Look at the last lines in the window, most errors are also in the newest file in `logs/`. If you open an issue with it, check it for anything private first.
@@ -245,7 +245,7 @@ Your chat history is converted on the first start, and the original stays next t
 
 - Delete the `AsukaAI` folder. That takes her memory, the logs and the Smart Turn model with it.
 - The speech models and voices are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
-- Remove the language model with `ollama rm llama3.2`.
+- Remove the language model with `ollama rm gemma4:e4b`.
 - uv can be removed with [these steps](https://docs.astral.sh/uv/getting-started/installation/#uninstallation).
 
 ## 🤝 Contributing
@@ -260,7 +260,7 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 
 - [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for speech recognition and the voice
 - [Smart Turn](https://github.com/pipecat-ai/smart-turn) for knowing when you're done talking
-- [Ollama](https://github.com/ollama/ollama) and [Llama 3.2](https://www.llama.com/) for the thinking
+- [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
 - [Kokoro](https://github.com/hexgrad/kokoro) for her voice
 - [uv](https://github.com/astral-sh/uv) for the install
 

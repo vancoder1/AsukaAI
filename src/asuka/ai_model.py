@@ -23,7 +23,8 @@ CONTEXT_LENGTH = config.get('llama.context_length')
 SUMMARY_PROMPT = ("Here is what you remembered so far: {summary}\n\n"
                   "Here is the conversation you had after that:\n{conversation}\n\n"
                   "Distill all of it into a single summary of what you know about the user and your conversations. "
-                  "Include as many specific details as you can.")
+                  "Include as many specific details as you can. Write it as plain sentences without headings, lists "
+                  "or bold text, and only write the summary itself.")
 
 
 class AIModel:
@@ -114,11 +115,14 @@ class AIModel:
     def _warm_up(self) -> None:
         logger.info(f'Loading {self.model_name}...')
         try:
-            # Also puts the system prompt and history into Ollama's cache, so the first reply is quick
-            self._chat(self._messages_for('')[:-1], num_predict=1)
+            self._cache_prompt()
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to load {self.model_name}: {e}')
             raise RuntimeError(f'Failed to load {self.model_name}')
+
+    def _cache_prompt(self) -> None:
+        # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message
+        self._chat(self._messages_for('')[:-1], num_predict=1)
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
         response = self._chat(self._messages_for(input_text), stream=True)
@@ -170,6 +174,11 @@ class AIModel:
             self.summary = summary
             self.messages = self.messages[cut:]
             self._save_history()
+        # A new summary changes the start of the prompt, which would make the next reply read it all again
+        try:
+            self._cache_prompt()
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+            logger.error(f'Failed to cache the new summary: {e}')
 
     def close(self) -> None:
         if self._summary_thread:
