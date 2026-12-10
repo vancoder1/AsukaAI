@@ -36,7 +36,7 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
 
 ### Prerequisites
 
-1. **Miniforge** (or Miniconda): The installer creates a conda environment with Python 3.12.9 for you. Don't forget to add conda to `PATH`. Download it here [Miniforge](https://conda-forge.org/download/).
+1. **Miniforge** (or Miniconda): The installer creates a conda environment with Python 3.12.16 for you. Don't forget to add conda to `PATH`. Download it here [Miniforge](https://conda-forge.org/download/).
 
 2. **Ollama**: Ensure Ollama is installed and running. Download it here [Ollama](https://ollama.com/).
 
@@ -54,7 +54,7 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     ```sh
     .\install.bat
     ```
-    - Pick the PyTorch build when asked: CUDA 12.8 for recent Nvidia GPUs, CUDA 11.8 for older ones, or CPU only.
+    - Pick the PyTorch build when asked: CUDA 12.8 for RTX 20 series and newer, CUDA 12.6 for older Nvidia GPUs like the GTX 10 series, or CPU only.
 
 3. **Wait for the installation to complete**. The first launch also downloads the Llama model, the Whisper model and the Kokoro voice model.
 
@@ -90,6 +90,7 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     ```sh
     .\update.bat
     ```
+    - If an update changes the Python or PyTorch version, run `.\install.bat` again, otherwise a GPU setup ends up with the CPU build of PyTorch.
 
 7. **Configuration**:
     - You can customize various settings in the `config/config.json` file:
@@ -120,7 +121,7 @@ AsukaAI is your personal offline AI companion, ensuring privacy while offering p
     }
     ```
     - **stt.model_size**: Whisper model for speech-to-text, such as `"base.en"`, `"small.en"` or `"distil-large-v3"`.
-    - **stt.device**: `"cpu"` or `"cuda"`. Running Whisper on the GPU also needs cuBLAS and cuDNN, see the [faster-whisper README](https://github.com/SYSTRAN/faster-whisper#gpu).
+    - **stt.device**: `"cpu"` or `"cuda"`. On the GPU Whisper uses the CUDA libraries that come with PyTorch, set `compute_type` to `"float16"` there.
     - **stt.ptt_key**: The push-to-talk key.
     - **tts.voice**: Kokoro voice, `lang_code` has to match it (`"a"` for American English voices).
     - **llama.model**: Any model from the Ollama library.

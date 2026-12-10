@@ -20,8 +20,8 @@ where conda >nul 2>nul || (
 
 :: Environment Setup
 set "ENV_NAME=asuka"
-set "PYTHON_VERSION=3.12.9"
-set "TORCH_VERSION=2.7.0"
+set "PYTHON_VERSION=3.12.16"
+set "TORCH_VERSION=2.11.0"
 
 :: Remove existing environment to ensure clean install
 call conda deactivate 2>nul
@@ -42,8 +42,8 @@ call conda activate %ENV_NAME% || (
 
 :: PyTorch goes in first, requirements.txt pins the plain CPU build and would replace the CUDA one
 echo Select PyTorch version to install:
-echo 1. CUDA 12.8 (Requires compatible NVIDIA GPU and drivers)
-echo 2. CUDA 11.8 (Older NVIDIA GPUs and drivers)
+echo 1. CUDA 12.8 (NVIDIA RTX 20 series or newer)
+echo 2. CUDA 12.6 (Older NVIDIA GPUs, like the GTX 10 series)
 echo 3. CPU Only
 set /p TORCH_CHOICE="Enter choice (1, 2, or 3): "
 
@@ -54,9 +54,9 @@ if "%TORCH_CHOICE%"=="1" (
         goto end
     )
 ) else if "%TORCH_CHOICE%"=="2" (
-    echo Installing PyTorch for CUDA 11.8...
-    call pip install torch==%TORCH_VERSION% --index-url https://download.pytorch.org/whl/cu118 || (
-        echo [ERROR] PyTorch CUDA 11.8 installation failed
+    echo Installing PyTorch for CUDA 12.6...
+    call pip install torch==%TORCH_VERSION% --index-url https://download.pytorch.org/whl/cu126 || (
+        echo [ERROR] PyTorch CUDA 12.6 installation failed
         goto end
     )
 ) else if "%TORCH_CHOICE%"=="3" (

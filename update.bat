@@ -25,7 +25,7 @@ where conda >nul 2>nul || (
 
 :: Environment Activation
 set "ENV_NAME=asuka"
-set "PYTHON_VERSION=3.12.9"
+set "PYTHON_VERSION=3.12.16"
 call conda activate %ENV_NAME% || (
     echo [ERROR] Failed to activate environment
     echo [HELP] Run install.bat to setup

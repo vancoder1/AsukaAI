@@ -5,12 +5,12 @@ import logging
 import ollama
 import httpcore
 import httpx
-from langchain.globals import set_debug, set_verbose
-from langchain_community.chat_models import ChatOllama
-from langchain.memory import ConversationSummaryBufferMemory
+from langchain_core.globals import set_debug, set_verbose
+from langchain_ollama import ChatOllama
+from langchain_classic.memory import ConversationSummaryBufferMemory
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_core.output_parsers import StrOutputParser
-from langchain.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_community.chat_message_histories import FileChatMessageHistory
 
 from utils import logging_config as lc
