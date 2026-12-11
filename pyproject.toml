@@ -1,0 +1,25 @@
+[project]
+name = "asukaai"
+version = "1.0.2"
+description = "Your personal offline AI companion"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = "==3.12.*"
+dependencies = [
+    "httpx>=0.29.0",
+    "moonshine-voice>=0.1.6",
+    "numpy>=2.5.5",
+    "ollama>=0.6.5",
+    "onnxruntime>=1.32.0",
+    "sounddevice>=0.5.6",
+]
+
+[project.scripts]
+asuka = "asuka.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "asuka"

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+
+# Install Header
+echo "┌───────────────────────────────────┐"
+echo "│          Asuka Installer          │"
+echo "└───────────────────────────────────┘"
+
+# Verify working directory
+cd "$(dirname "$0")" || {
+    echo "[ERROR] Failed to locate project directory"
+    exit 1
+}
+
+# uv may already be installed but not on PATH in this shell yet
+command -v uv >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
+
+# Install uv, it gets the right Python by itself
+command -v uv >/dev/null 2>&1 || {
+    echo "Installing uv..."
+    if command -v curl >/dev/null 2>&1; then
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+    else
+        wget -qO- https://astral.sh/uv/install.sh | sh
+    fi
+}
+command -v uv >/dev/null 2>&1 || {
+    echo "[ERROR] uv installation failed"
+    echo "[HELP] Install it by hand from https://docs.astral.sh/uv/"
+    exit 1
+}
+
+# Install Python and dependencies
+echo "Installing dependencies..."
+uv sync --locked || {
+    echo "[ERROR] Dependency installation failed"
+    exit 1
+}
+
+# Check the dependencies load
+echo "Verifying installation..."
+uv run --locked python -c "import moonshine_voice, onnxruntime, ollama; print('Moonshine, ONNX Runtime and Ollama verified')" || {
+    echo "[ERROR] Dependency check failed"
+    exit 1
+}
+
+# sounddevice needs PortAudio, which Linux doesn't always come with
+uv run --locked python -c "import sounddevice" 2>/dev/null || {
+    echo "[WARNING] PortAudio not found - only text mode with --mute will work"
+    echo "On Debian or Ubuntu run: sudo apt install libportaudio2"
+}
+
+# Ollama Check
+command -v ollama >/dev/null 2>&1 || {
+    echo "[WARNING] Ollama not found - Asuka needs it to talk"
+    echo "Download from: https://ollama.com/download"
+}
+
+echo "Installation complete! Run ./start.sh to launch"

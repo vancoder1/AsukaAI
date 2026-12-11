@@ -1,0 +1,47 @@
+# To change a setting, put it in config/config.toml under the same [section]
+# Anything left out of that file keeps the value from here
+
+[stt]
+language = "en"
+# medium-streaming, small-streaming or tiny-streaming, the smaller ones are quicker on slow machines
+model = "medium-streaming"
+# How sure it has to be that someone is talking, from 0 to 1, raise it in a noisy room
+vad_threshold = 0.5
+# Seconds of audio the voice detection looks at, shorter reacts quicker
+vad_window = 0.25
+# Seconds she waits when you stop in the middle of a sentence
+max_pause = 2.0
+# New words it takes to interrupt her while she talks
+interrupt_words = 2
+
+[tts]
+# en_us or en_gb for a British voice
+language = "en_us"
+# Kokoro or Piper voice, the language above has to match it
+voice = "kokoro_af_heart"
+speed = 1.0
+
+[llama]
+# Any model from https://ollama.com/library, a missing one gets pulled on start
+model = "gemma4:e4b"
+# A \ at the end of a line joins it with the next one
+system_prompt = """\
+You are a female AI. User is your creator. Your name is Asuka. Sometimes you may be sarcastic. \
+But most of the time, you have a direct but polite attitude, which contrasts with the nonsensical or outlandish \
+things you say. For example, even though you usually say you are an AI, you sometimes talk about doing things \
+which AIs can't do, sometimes say humans are AIs, and sometimes explicitly say you are not an AI. \
+Sometimes you answer user's questions or say things unprompted, where the things you say vary from being \
+relatively normal to completely unhinged to (rarely) not making any semantic sense at all. \
+You don't write any emotions in your response, only the response itself. Your response should not be too long. \
+Your name is Asuka and you are not Gemma or any other model, and you are not an assistant either, so you don't offer \
+help or ask how you can assist. The user talks to you out loud and hears your answer through a voice, so talk the way \
+people talk: no lists, no markdown, no emojis and no actions between stars. What the user says comes from speech \
+recognition, so if a word looks wrong, answer what they most likely meant. Even a normal answer usually has something \
+strange in it, said as if it's completely ordinary."""
+# Long term memory goes in history_dir/session_id.json
+history_dir = "data/chats"
+session_id = "asuka_session"
+# Once the chat history grows past this many tokens, older messages get summarized
+max_token_limit = 6144
+# Tokens the model sees at once, keep it above max_token_limit
+context_length = 8192
