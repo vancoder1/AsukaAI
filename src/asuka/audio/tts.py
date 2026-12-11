@@ -20,21 +20,37 @@ SPEED = config.get('tts.speed')
 
 # Emoji and markdown symbols, the voice would read them out
 UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
+# An action like *smiles* is short, a * still open after this many characters wasn't one
+MAX_ACTION = 40
+# Seconds without a call from the speaker before it counts as gone, like headphones that got turned off
+DEVICE_TIMEOUT = 2.0
 
 
 def _speakable(pieces: Iterable[str]) -> Iterator[str]:
-    in_action = False
+    # What came after a *, held back until it's clear whether it's an action like *smiles*
+    held = None
     for piece in pieces:
         kept = ''
-        # Skip *smiles* and other actions, even when the stars come in different tokens
         for char in piece:
-            if char == '*':
-                in_action = not in_action
-            elif not in_action:
-                kept += char
+            if held is None:
+                if char == '*':
+                    held = ''
+                else:
+                    kept += char
+            elif char == '*':
+                held = None
+            # A * with a space after it, like a bullet or "2 * 3", or one that never closes isn't an action
+            elif (not held and char.isspace()) or len(held) >= MAX_ACTION:
+                kept += held + char
+                held = None
+            else:
+                held += char
         kept = UNSPEAKABLE.sub('', kept)
         if kept:
             yield kept
+    rest = UNSPEAKABLE.sub('', held or '')
+    if rest:
+        yield rest
 
 
 def _resample(samples: np.ndarray, from_rate: int, to_rate: int) -> np.ndarray:
@@ -54,6 +70,7 @@ class TTS:
         self.speed = speed
         self.first_audio_at: Optional[float] = None
         self.last_audio_at = 0.0
+        self._last_play_at = time.time()
         self._queue = collections.deque()
         self._position = 0
         self._spoken = []
@@ -95,6 +112,7 @@ class TTS:
         return player
 
     def _play(self, outdata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
+        self._last_play_at = time.time()
         outdata.fill(0)
         filled = 0
         with self._lock:
@@ -145,11 +163,34 @@ class TTS:
             if not self._stopped:
                 # Tells the player the reply is over once everything before it has played
                 self._queue.append(None)
+        reopened = False
         # Short waits so Ctrl+C still gets through on Windows
         while not self._played.wait(0.1):
-            pass
+            if time.time() - self._last_play_at > DEVICE_TIMEOUT:
+                # PortAudio only knows the devices it saw at the start, so a new stream can land on the same dead one
+                if reopened or not self._reopen_player():
+                    logger.error('Failed to play audio, the rest of this reply stays quiet')
+                    with self._lock:
+                        self._queue.clear()
+                        self._position = 0
+                    break
+                reopened = True
         with self._lock:
             return ' '.join(text for text in self._spoken if text)
+
+    def _reopen_player(self) -> bool:
+        logger.error('Audio output stopped, opening it again...')
+        self._last_play_at = time.time()
+        old_player = self.player
+        try:
+            self.player = self._initialize_player()
+        except RuntimeError:
+            return False
+        try:
+            old_player.close()
+        except sd.PortAudioError as e:
+            logger.error(f'Failed to close the old audio output: {e}')
+        return True
 
     def stop(self) -> None:
         with self._lock:
