@@ -28,6 +28,9 @@ def _merge(settings: Dict[str, Any], changes: Dict[str, Any], prefix: str = '') 
     for key, value in changes.items():
         if key not in settings:
             logger.warning(f'Unknown setting {prefix}{key} in config/config.toml')
+        # Like tts = "x" where [tts] should be
+        elif isinstance(settings[key], dict) != isinstance(value, dict):
+            logger.warning(f'Ignored {prefix}{key} in config/config.toml, write it the same way as in config/default.toml')
         elif isinstance(settings[key], dict):
             _merge(settings[key], value, f'{prefix}{key}.')
         else:

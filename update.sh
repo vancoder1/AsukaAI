@@ -39,7 +39,8 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
     echo "Pulling latest changes from $BRANCH..."
     git pull --ff-only origin "$BRANCH" || {
         echo "[ERROR] Update failed"
-        echo "[HELP] Undo your changes to the project's own files, your settings go in config/config.toml"
+        echo "[HELP] Check that you're online"
+        echo "[HELP] If you changed the project's own files, undo that, your settings go in config/config.toml"
         exit 1
     }
     echo "Updating dependencies..."
