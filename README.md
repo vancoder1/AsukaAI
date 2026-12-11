@@ -32,7 +32,7 @@ AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncerta
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops. Her own voice coming back through the speakers, coughs and background noise don't.
-- **Long-term memory**: Every conversation is saved. When the history gets long, the older part is summarized, so she keeps the details without running out of room.
+- **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's one paragraph of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
@@ -52,7 +52,7 @@ flowchart LR
 
 1. **Moonshine** writes down what you say while you're still saying it.
 2. When you go quiet, **Smart Turn**, a small model that listens to how you said it and not only to the silence, decides whether you're done. If it thinks you aren't, she gives you up to 2 more seconds.
-3. Your words go to the model in **Ollama**, together with her personality, a summary of older conversations and the recent messages.
+3. Your words go to the model in **Ollama**, together with her personality, what she knows about you, her diary of earlier talks and the recent messages.
 4. The reply comes back a word at a time. Each finished sentence goes straight to the voice, so she's already talking while the rest is being written.
 5. The microphone stays on the whole time. Words she just said herself are filtered out, so only new words from you make her stop.
 
@@ -169,8 +169,10 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.system_prompt` | | Her personality |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
 | `llama.session_id` | `"asuka_session"` | Name of the memory file in that folder |
-| `llama.max_token_limit` | `6144` | How long the chat history gets before older messages are summarized |
-| `llama.context_length` | `8192` | How much text the model sees at once, keep it above `max_token_limit` |
+| `llama.max_token_limit` | `4096` | How long the recent messages get before the oldest are moved into her memory |
+| `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she merges facts and lets go of the ones that matter least |
+| `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
+| `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 
 ### Her voice
 
@@ -184,7 +186,7 @@ A voice is downloaded the first time you use it. If you get the name wrong, the 
 
 ### Her brain
 
-Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default, Gemma 4 E4B, plays her the best. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker.
+Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default, Gemma 4 E4B, plays her the best. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
 
 ### Her personality
 
@@ -202,10 +204,10 @@ A `\` at the end of a line joins it with the next one. Keep the replies short, s
 ## 🧠 Memory
 
 - Her memory is in `data/chats/asuka_session.json` and gets saved after every reply.
-- It holds a summary of older conversations and the recent messages as they were said. Once the recent messages pass `llama.max_token_limit`, the oldest half of them is folded into the summary.
+- It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
 - To make her forget everything, delete the file, or rename it to keep a copy.
-- History from the old version is converted on the first start, and the original stays next to it as a `.bak` file.
+- Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her. Delete them whenever you like.
 
 ## 🩺 Troubleshooting

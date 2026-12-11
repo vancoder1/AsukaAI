@@ -1,0 +1,454 @@
+import datetime
+import json
+import os
+import re
+import shutil
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from asuka.utils import logging_config as lc
+
+logger = lc.configure_logger(__name__)
+
+# Takes the prompt, the JSON schema the answer has to follow or None, and the most tokens to write
+Chat = Callable[[str, Optional[Dict[str, Any]], int], str]
+
+# A confused model can't rewrite the whole list in one go
+MAX_FACT_CHANGES = 3
+
+FACTS_PROMPT = ("You keep a list of facts about the user, so you remember them later.\n\n"
+                "Known facts:\n{facts}\n\nNew conversation:\n{conversation}\n\n"
+                "First, in user_said, list every line the User said, in your own short words. Then, from those, write "
+                "down every fact about the user and their life: people, pets, work, plans with their dates, likes and "
+                "dislikes, things that happened to them. Even small details count, like progress on something or a "
+                "dislike they mention in passing. Write each fact as one short sentence starting with 'The user'. "
+                "Turn relative dates like 'next Friday', 'last week' or 'today' into the real date using the date of "
+                "the conversation. "
+                "Only use replaces when the new fact makes a known fact wrong or out of date, like a new job instead of "
+                "the old one, and give its number. A new detail about something known, like a pet having puppies, is a "
+                "new fact and replaces nothing, so use null. "
+                "When the User said a known fact is no longer true and nothing replaces it, put its number in "
+                "no_longer_true with the User's own words that say so. Leave it empty when nothing stopped being true. "
+                "Saying a known fact again doesn't make it untrue, it stays as it is. "
+                "Don't repeat known facts that didn't change. Only use what the User said, Asuka jokes and makes things "
+                "up, so nothing Asuka said is a fact.")
+FACTS_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        # Writing out what was said first makes a small model skip fewer facts
+        'user_said': {'type': 'array', 'items': {'type': 'string'}},
+        'facts': {'type': 'array', 'items': {'type': 'object', 'properties': {
+            'fact': {'type': 'string'},
+            'replaces': {'type': ['integer', 'null']}}, 'required': ['fact', 'replaces']}},
+        # Without having to quote the user, it also drops facts nobody said anything about
+        'no_longer_true': {'type': 'array', 'items': {'type': 'object', 'properties': {
+            'number': {'type': 'integer'},
+            'user_words': {'type': 'string'}}, 'required': ['number', 'user_words']}},
+    },
+    'required': ['user_said', 'facts', 'no_longer_true'],
+}
+# The summary from before facts mixes what the user said with her jokes, often in one sentence
+NOTES_PROMPT = ("You keep a list of facts about the user, so you remember them later. Before, you kept notes about the user "
+                "instead, and now they get turned into facts.\n\nKnown facts:\n{facts}\n\nThe notes:\n{notes}\n\n"
+                "Write down every fact about the user and their life from the notes: their name, people, pets, work, plans "
+                "with their dates, likes and dislikes, things that happened to them. Write each fact as one short sentence "
+                "starting with 'The user'. The notes also tell what you said back, calling you Asuka or the AI. You joke and "
+                "make things up, so leave out everything you said, even when it's in the same sentence as a fact about the "
+                "user. Don't repeat known facts.")
+NOTES_SCHEMA = {
+    'type': 'object',
+    'properties': {'facts': {'type': 'array', 'items': {'type': 'string'}}},
+    'required': ['facts'],
+}
+DIARY_PROMPT = ("You keep a diary of your conversations with the user, so you remember them later.\n\n"
+                "What you know about the user:\n{facts}\n\n"
+                "What you wrote about this day before: {earlier}\n\n"
+                "The conversation:\n{conversation}\n\n"
+                "Write the diary entry for this day in 1 to 4 short plain sentences, talking to yourself as 'you', "
+                "like 'The user told you about their new job.' Say what the user did, said and talked about. "
+                "Turn relative dates like 'next Friday' into the real date using the date of the conversation. "
+                "Only write about the user and what they said. Leave out anything you said about yourself, your life "
+                "or your day, you made all of that up. "
+                "If you wrote about this day before, fold that in so the entry covers the whole day. "
+                "No lists, headings or markdown, only the entry itself.")
+MERGE_FACTS_PROMPT = ("Today is {today}. Here is your list of facts about the user:\n{facts}\n\n"
+                      "The list is getting too long. Merge two or more facts that are about the same thing into one "
+                      "sentence that keeps everything from them, and give the numbers it was made from in from, not in "
+                      "the sentence. Put the numbers of plans whose date is well past and that don't matter any more in "
+                      "dropped. Leave every other fact out of your answer, it stays as it is.")
+MERGE_FACTS_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'merged': {'type': 'array', 'items': {'type': 'object', 'properties': {
+            'fact': {'type': 'string'},
+            'from': {'type': 'array', 'items': {'type': 'integer'}}}, 'required': ['fact', 'from']}},
+        'dropped': {'type': 'array', 'items': {'type': 'integer'}},
+    },
+    'required': ['merged', 'dropped'],
+}
+LEAST_PROMPT = ("Here is your list of facts about the user:\n{facts}\n\n"
+                "The list is too long and some facts have to go. List the numbers of the 10 facts that matter least to "
+                "remember, least first. Their name, family, friends, pets, home, work, health and allergies matter most.")
+LEAST_SCHEMA = {
+    'type': 'object',
+    'properties': {'matters_least': {'type': 'array', 'items': {'type': 'integer'}}},
+    'required': ['matters_least'],
+}
+MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Here are its oldest entries:\n{entries}\n\n"
+                      "Write them as one shorter entry in at most 4 plain sentences. Keep what matters most about the "
+                      "user: what happened to them, what they did and what you talked about, with real dates where "
+                      "they matter. No lists, headings or markdown, only the entry itself.")
+
+
+def tokens(text: str) -> int:
+    # Gemma gets a bit over 4 characters into a token, so this guesses a little high
+    return len(text) // 4
+
+
+def _empty() -> Dict[str, Any]:
+    return {'facts': [], 'diary': [], 'messages': [], 'old_summary': ''}
+
+
+def load(path: str) -> Dict[str, Any]:
+    if not os.path.exists(path):
+        return _empty()
+    try:
+        with open(path, encoding='utf-8') as file:
+            history = json.load(file)
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        logger.error(f'Failed to read chat history {path}: {e}')
+        raise RuntimeError(f'Failed to read chat history {path}')
+    if isinstance(history, dict) and 'facts' in history:
+        return history
+    # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
+    # a .bak with the only full copy of the history from before that, so it never gets written over
+    backup, number = f'{path}.bak', 1
+    while os.path.exists(backup):
+        number += 1
+        backup = f'{path}.bak{number}'
+    shutil.copyfile(path, backup)
+    converted = _empty()
+    if isinstance(history, list):
+        roles = {'human': 'user', 'ai': 'assistant'}
+        converted['messages'] = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
+                                 for message in history if message['type'] in roles]
+    else:
+        converted['messages'] = [{**message, 'time': None} for message in history['messages']]
+        if history['summary']:
+            converted['diary'] = [{'start': None, 'end': datetime.date.today().isoformat(), 'text': history['summary']}]
+            converted['old_summary'] = history['summary']
+    # Saved right away, otherwise every start until her first reply makes another .bak
+    save(path, converted)
+    return converted
+
+
+def save(path: str, history: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temp_path = f'{path}.tmp'
+    with open(temp_path, 'w', encoding='utf-8') as file:
+        json.dump(history, file, indent=4, ensure_ascii=False)
+    os.replace(temp_path, path)
+
+
+def day_name(date: str) -> str:
+    day = datetime.date.fromisoformat(date)
+    return f'{day:%A, %B} {day.day}, {day.year}'
+
+
+def entry_dates(entry: Dict[str, Any]) -> str:
+    end = datetime.date.fromisoformat(entry['end'])
+    if entry['start'] is None:
+        return f'Before {end:%B} {end.day}, {end.year}'
+    start = datetime.date.fromisoformat(entry['start'])
+    if start == end:
+        return day_name(entry['start'])
+    if (start.year, start.month) == (end.year, end.month):
+        return f'{start:%B} {start.day} to {end.day}, {end.year}'
+    if start.year == end.year:
+        return f'{start:%B} {start.day} to {end:%B} {end.day}, {end.year}'
+    return f'{start:%B} {start.day}, {start.year} to {end:%B} {end.day}, {end.year}'
+
+
+def _later(gap: datetime.timedelta) -> str:
+    hours = int(gap.total_seconds() // 3600)
+    if hours < 2:
+        return 'an hour later'
+    if gap.days < 1:
+        return f'{hours} hours later'
+    if gap.days < 2:
+        return 'the next day'
+    if gap.days < 14:
+        return f'{gap.days} days later'
+    if gap.days < 56:
+        return f'{gap.days // 7} weeks later'
+    return f'{round(gap.days / 30)} months later'
+
+
+def time_note(time: Optional[str], previous: Optional[str]) -> str:
+    if not time:
+        return ''
+    at = datetime.datetime.fromisoformat(time)
+    # Built by hand since %-I doesn't work on Windows
+    clock = f"{at:%A} {at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
+    if not previous:
+        return f'[{clock}] '
+    gap = at - datetime.datetime.fromisoformat(previous)
+    # Also skips a gap that goes backwards, like after a clock change
+    if gap < datetime.timedelta(hours=1):
+        return ''
+    return f'[{clock}, {_later(gap)}] '
+
+
+def chat_messages(history: Dict[str, Any]) -> List[Dict[str, str]]:
+    messages = []
+    previous = None
+    for message in history['messages']:
+        note = time_note(message['time'], previous) if message['role'] == 'user' else ''
+        messages.append({'role': message['role'], 'content': note + message['content']})
+        previous = message['time']
+    return messages
+
+
+def _day(message: Dict[str, Any]) -> Optional[str]:
+    return message['time'][:10] if message['time'] else None
+
+
+def summary_piece(summary: str, limit: int) -> Tuple[List[str], str]:
+    sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
+    piece = [sentences.pop(0)]
+    while sentences and tokens(' '.join(piece + sentences[:1])) <= limit:
+        piece.append(sentences.pop(0))
+    return piece, ' '.join(sentences)
+
+
+def by_day(messages: List[Dict[str, Any]]) -> List[Tuple[Optional[str], List[Dict[str, Any]]]]:
+    days = list(dict.fromkeys(_day(message) for message in messages))
+    return [(day, [message for message in messages if _day(message) == day]) for day in days]
+
+
+def transcript(messages: List[Dict[str, Any]]) -> str:
+    lines = []
+    day = ''
+    for message in messages:
+        if _day(message) != day:
+            day = _day(message)
+            lines.append(f'[{day_name(day)}]' if day else '[Before]')
+        lines.append(f"{'User' if message['role'] == 'user' else 'Asuka'}: {message['content']}")
+    return '\n'.join(lines)
+
+
+def oldest_chunk(messages: List[Dict[str, Any]], limit: int) -> int:
+    # Half the limit at a time, cut where the user starts talking so a reply stays with what it answers
+    cut, size = 0, 0
+    while cut < len(messages) and (size < limit // 2 or messages[cut]['role'] != 'user'):
+        size += tokens(messages[cut]['content'])
+        cut += 1
+    return cut
+
+
+def _same(text: str, other: str) -> bool:
+    return ' '.join(text.lower().rstrip('.').split()) == ' '.join(other.lower().rstrip('.').split())
+
+
+def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day: str) -> List[Dict[str, str]]:
+    kept: List[Optional[Dict[str, str]]] = list(facts)
+    added = []
+    changed = 0
+    for item in changes['facts']:
+        text = item['fact'].strip()
+        number = item['replaces']
+        if number is not None and 1 <= number <= len(facts):
+            if kept[number - 1] and _same(text, kept[number - 1]['text']):
+                continue
+            if changed < MAX_FACT_CHANGES:
+                kept[number - 1] = {'text': text, 'date': day}
+                changed += 1
+        elif not any(_same(text, fact['text']) for fact in facts + added):
+            added.append({'text': text, 'date': day})
+    listed = [item['fact'] for item in changes['facts']]
+    for item in changes['no_longer_true']:
+        number = item['number']
+        if not 1 <= number <= len(facts) or any(_same(text, facts[number - 1]['text']) for text in listed):
+            # Listed again in the same answer, so it was only said again
+            continue
+        if kept[number - 1] is facts[number - 1] and changed < MAX_FACT_CHANGES:
+            logger.info(f"Forgot: {facts[number - 1]['text']} ({item['user_words']})")
+            kept[number - 1] = None
+            changed += 1
+    return [fact for fact in kept if fact] + added
+
+
+def _user_said(quote: str, text: str) -> bool:
+    said = set(re.findall(r"[a-z']+", ' '.join(line for line in text.splitlines() if line.startswith('User: ')).lower()))
+    # Short words like 'I' and 'the' are in almost any line, so only the longer ones count
+    words = [word for word in re.findall(r"[a-z']+", quote.lower()) if len(word) > 3]
+    return bool(words) and sum(word in said for word in words) * 2 >= len(words)
+
+
+def _numbered(facts: List[Dict[str, str]]) -> str:
+    return '\n'.join(f"{number}. {fact['text']}" for number, fact in enumerate(facts, 1))
+
+
+def update_facts(chat: Chat, facts: List[Dict[str, str]], text: str, day: str) -> List[Dict[str, str]]:
+    known = _numbered(facts) or 'None yet.'
+    changes = json.loads(chat(FACTS_PROMPT.format(facts=known, conversation=text), FACTS_SCHEMA, 1024))
+    # A fact only goes when the user really said so, a made up quote doesn't count
+    changes['no_longer_true'] = [item for item in changes['no_longer_true'] if _user_said(item['user_words'], text)]
+    return apply_fact_changes(facts, changes, day)
+
+
+def facts_from_notes(chat: Chat, facts: List[Dict[str, str]], notes: str, day: str) -> List[Dict[str, str]]:
+    known = _numbered(facts) or 'None yet.'
+    answer = json.loads(chat(NOTES_PROMPT.format(facts=known, notes=notes), NOTES_SCHEMA, 1024))
+    changes = {'facts': [{'fact': text, 'replaces': None} for text in answer['facts']], 'no_longer_true': []}
+    return apply_fact_changes(facts, changes, day)
+
+
+def write_diary(chat: Chat, diary: List[Dict[str, Any]], messages: List[Dict[str, Any]],
+                facts: List[Dict[str, str]]) -> List[Dict[str, Any]]:
+    diary = [dict(entry) for entry in diary]
+    days = by_day(messages)
+    for day, said in days:
+        entry = next((entry for entry in diary if entry['start'] == day and (day is None or entry['end'] == day)), None)
+        earlier = entry['text'] if entry else 'Nothing yet.'
+        # Without what she knows, a cat mentioned only by name turns into a dog
+        prompt = DIARY_PROMPT.format(facts=_facts_text(facts) or 'Nothing yet.', earlier=earlier,
+                                     conversation=transcript(said))
+        text = chat(prompt, None, 200).strip()
+        if entry:
+            entry['text'] = text
+        elif day:
+            diary.append({'start': day, 'end': day, 'text': text})
+        else:
+            first = next((d for d, _ in days if d), datetime.date.today().isoformat())
+            diary.append({'start': None, 'end': first, 'text': text})
+    return sorted(diary, key=lambda entry: (entry['start'] or '', entry['end']))
+
+
+def _facts_text(facts: List[Dict[str, str]]) -> str:
+    return '\n'.join(fact['text'] for fact in facts)
+
+
+def _diary_text(diary: List[Dict[str, Any]]) -> str:
+    return '\n'.join(f"{entry_dates(entry)}: {entry['text']}" for entry in diary)
+
+
+def _past(text: str, today: datetime.date) -> bool:
+    dates = []
+    for month, day, year in re.findall(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', text):
+        try:
+            dates.append(datetime.datetime.strptime(f'{month} {day} {year}', '%B %d %Y').date())
+        except ValueError:
+            # Some other word before a number, like 'Lesson 30, 2026'
+            continue
+    return bool(dates) and max(dates) < today
+
+
+def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
+    try:
+        least = json.loads(chat(LEAST_PROMPT.format(facts=_numbered(facts)), LEAST_SCHEMA, 200))['matters_least']
+    except json.JSONDecodeError as e:
+        logger.error(f'Failed to rank facts: {e}')
+        return facts
+    gone = set()
+    for number in least:
+        if tokens(_facts_text([fact for index, fact in enumerate(facts) if index not in gone])) <= limit:
+            break
+        if 1 <= number <= len(facts) and number - 1 not in gone:
+            logger.info(f"Dropped fact: {facts[number - 1]['text']}")
+            gone.add(number - 1)
+    return [fact for index, fact in enumerate(facts) if index not in gone]
+
+
+def merge_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
+    if tokens(_facts_text(facts)) <= limit:
+        return facts
+    today = datetime.date.today()
+    try:
+        prompt = MERGE_FACTS_PROMPT.format(today=day_name(today.isoformat()), facts=_numbered(facts))
+        answer = json.loads(chat(prompt, MERGE_FACTS_SCHEMA, 1024))
+    except json.JSONDecodeError as e:
+        # It would fail the same way next time too, so facts get dropped below instead of the list growing for good
+        logger.error(f'Failed to merge facts: {e}')
+        answer = {'merged': [], 'dropped': []}
+    kept: List[Optional[Dict[str, str]]] = list(facts)
+    used = set()
+    for item in answer['merged']:
+        numbers = sorted({number for number in item['from'] if 1 <= number <= len(facts)} - used)
+        # A merge of one fact is usually a copy of some other fact, put in its place
+        if len(numbers) < 2:
+            continue
+        used.update(numbers)
+        date = max(facts[number - 1]['date'] for number in numbers)
+        # It copies the numbers into the sentence now and then
+        text = re.sub(r'\s*\(\d{1,2}(?:,\s*\d{1,2})*\)', '', item['fact'].strip())
+        kept[numbers[0] - 1] = {'text': text, 'date': date}
+        for number in numbers[1:]:
+            kept[number - 1] = None
+    for number in answer['dropped']:
+        # Only a plan that's over can go, it picks names and allergies too sometimes
+        past = 1 <= number <= len(facts) and _past(facts[number - 1]['text'], today)
+        if past and number not in used and kept[number - 1]:
+            logger.info(f"Dropped fact: {facts[number - 1]['text']}")
+            kept[number - 1] = None
+    facts = [fact for fact in kept if fact]
+    # The oldest facts are often the ones that matter most, like the user's name, so it picks what goes
+    if tokens(_facts_text(facts)) > limit:
+        facts = _drop_least(chat, facts, limit)
+    # Still too long, so plans that are over go first, then the facts heard about longest ago
+    while facts and tokens(_facts_text(facts)) > limit:
+        oldest = min(facts, key=lambda fact: (not _past(fact['text'], today), fact['date']))
+        logger.info(f"Dropped fact: {oldest['text']}")
+        facts.remove(oldest)
+    return facts
+
+
+def _level(entry: Dict[str, Any]) -> int:
+    if entry['start'] is None:
+        return 3
+    days = (datetime.date.fromisoformat(entry['end']) - datetime.date.fromisoformat(entry['start'])).days + 1
+    return 0 if days == 1 else 1 if days <= 7 else 2 if days <= 31 else 3
+
+
+def _group_of(entry: Dict[str, Any]) -> Any:
+    # Days go together by week, weeks by month, months by year, anything longer all together
+    level = _level(entry)
+    if level == 3:
+        return level
+    start = datetime.date.fromisoformat(entry['start'])
+    return level, (start.isocalendar()[:2], (start.year, start.month), start.year)[level]
+
+
+def oldest_group(diary: List[Dict[str, Any]]) -> Tuple[int, int]:
+    start = 0
+    while start < len(diary):
+        end = start + 1
+        while end < len(diary) and _group_of(diary[end]) == _group_of(diary[start]):
+            end += 1
+        if end - start > 1:
+            return start, end
+        start = end
+    # Nothing goes together, so the two oldest become one
+    return 0, min(2, len(diary))
+
+
+def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+    diary = [dict(entry) for entry in diary]
+    while diary and tokens(_diary_text(diary)) > limit:
+        start, end = oldest_group(diary)
+        group = diary[start:end]
+        text = chat(MERGE_DIARY_PROMPT.format(entries=_diary_text(group)), None, 150).strip()
+        diary[start:end] = [{'start': group[0]['start'], 'end': group[-1]['end'], 'text': text}]
+        # One entry left can only get shorter once, a limit smaller than that would loop forever
+        if end - start == 1:
+            break
+    return diary
+
+
+def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date) -> str:
+    prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.'
+    if history['facts']:
+        prompt += '\n\nWhat you know about the user:\n' + '\n'.join(fact['text'] for fact in history['facts'])
+    if history['diary']:
+        prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + '\n'.join(
+            f"{entry_dates(entry)}: {entry['text']}" for entry in history['diary'])
+    return prompt

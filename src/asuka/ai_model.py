@@ -1,13 +1,14 @@
+import datetime
 import json
 import os
-import shutil
 import threading
-from typing import Any, Dict, Generator, List, Optional, Tuple
+from typing import Any, Dict, Generator, List, Optional
 
 import httpx
 import ollama
 
 from asuka import ROOT
+from asuka import memory
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
@@ -18,13 +19,18 @@ SYSTEM_PROMPT = config.get('llama.system_prompt')
 HISTORY_DIR = os.path.join(ROOT, config.get('llama.history_dir'))
 SESSION_ID = config.get('llama.session_id')
 MAX_TOKEN_LIMIT = config.get('llama.max_token_limit')
+FACTS_TOKEN_LIMIT = config.get('llama.facts_token_limit')
+DIARY_TOKEN_LIMIT = config.get('llama.diary_token_limit')
 CONTEXT_LENGTH = config.get('llama.context_length')
 
-SUMMARY_PROMPT = ("Here is what you remembered so far: {summary}\n\n"
-                  "Here is the conversation you had after that:\n{conversation}\n\n"
-                  "Distill all of it into a single summary of what you know about the user and your conversations. "
-                  "Include as many specific details as you can. Write it as plain sentences without headings, lists "
-                  "or bold text, and only write the summary itself.")
+# Seconds of quiet after her reply before memory work starts
+QUIET_GAP = 5.0
+# Room left in the context for the new message and her reply
+REPLY_ROOM = 512
+# Tokens the chat template adds around every message, measured on gemma
+MESSAGE_TOKENS = 6
+# Tokens of chat moved into her memory at a time, small enough to be done in a short pause
+CHUNK_TOKENS = 256
 
 
 class AIModel:
@@ -34,20 +40,36 @@ class AIModel:
                  session_id: str = SESSION_ID,
                  history_dir: str = HISTORY_DIR,
                  max_token_limit: int = MAX_TOKEN_LIMIT,
+                 facts_token_limit: int = FACTS_TOKEN_LIMIT,
+                 diary_token_limit: int = DIARY_TOKEN_LIMIT,
                  context_length: int = CONTEXT_LENGTH):
         self.model_name = model_name
         self.system_prompt = system_prompt
         self.session_id = session_id
         self.history_dir = history_dir
         self.max_token_limit = max_token_limit
+        self.facts_token_limit = facts_token_limit
+        self.diary_token_limit = diary_token_limit
         self.context_length = context_length
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
-        self.summary, self.messages = self._load_history()
-        logger.info(f'Loaded {len(self.messages)} messages of chat history')
+        self.upkeep_client = ollama.Client()
+        self.history = memory.load(self.history_path)
+        logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
+        self._asked_at: Optional[str] = None
         self._lock = threading.Lock()
-        self._summary_thread: Optional[threading.Thread] = None
+        self._stop_upkeep = threading.Event()
+        self._timer: Optional[threading.Timer] = None
+        self._upkeep_thread: Optional[threading.Thread] = None
+        # What a reply that waits for the memory work is going to say, None when nothing waits
+        self._waiting: Optional[str] = None
+        if self._over_hard_limit():
+            # Ollama refuses a prompt that doesn't fit, so this can't wait for a quiet moment
+            logger.info('Catching up on memory...')
+            self._waiting = ''
+            self._upkeep()
+            self._waiting = None
         self._warm_up()
 
     def _initialize_client(self) -> ollama.Client:
@@ -80,37 +102,28 @@ class AIModel:
             logger.error(f'Failed to pull model {self.model_name}: {ep}')
             raise RuntimeError(f'Failed to pull model {self.model_name}')
 
-    def _load_history(self) -> Tuple[str, List[Dict[str, str]]]:
-        if not os.path.exists(self.history_path):
-            return '', []
-        with open(self.history_path, encoding='utf-8') as file:
-            history = json.load(file)
-        if isinstance(history, dict):
-            return history['summary'], history['messages']
-        # Old LangChain history, keep a copy of it before it gets converted
-        shutil.copyfile(self.history_path, f'{self.history_path}.bak')
-        roles = {'human': 'user', 'ai': 'assistant'}
-        return '', [{'role': roles[message['type']], 'content': message['data']['content']}
-                    for message in history if message['type'] in roles]
-
-    def _save_history(self) -> None:
-        os.makedirs(self.history_dir, exist_ok=True)
-        temp_path = f'{self.history_path}.tmp'
-        with open(temp_path, 'w', encoding='utf-8') as file:
-            json.dump({'summary': self.summary, 'messages': self.messages}, file, indent=4, ensure_ascii=False)
-        os.replace(temp_path, self.history_path)
-
-    def _messages_for(self, input_text: str) -> List[Dict[str, str]]:
+    def _messages_for(self, input_text: str, time: Optional[str] = None) -> List[Dict[str, str]]:
+        time = time or datetime.datetime.now().isoformat(timespec='seconds')
         with self._lock:
-            system = self.system_prompt
-            if self.summary:
-                system += f'\n\nWhat you remember from earlier conversations with the user: {self.summary}'
-            messages = [{'role': 'system', 'content': system}] + self.messages
-        return messages + [{'role': 'user', 'content': f'{self._carried} {input_text}'.strip()}]
+            system = memory.system_prompt(self.system_prompt, self.history, datetime.date.today())
+            messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
+            last = self.history['messages'][-1]['time'] if self.history['messages'] else None
+        note = memory.time_note(time, last)
+        return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
 
-    def _chat(self, messages: List[Dict[str, str]], stream: bool = False, **options: Any) -> Any:
-        return self.client.chat(model=self.model_name, messages=messages, stream=stream, think=False, keep_alive=-1,
-                                options={'num_ctx': self.context_length, **options})
+    def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
+              **options: Any) -> Any:
+        return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
+                                            keep_alive=-1, options={'num_ctx': self.context_length, **options})
+
+    def _over_hard_limit(self, input_text: str = '') -> bool:
+        messages = self._messages_for(input_text)
+        size = memory.tokens(''.join(message['content'] for message in messages)) + MESSAGE_TOKENS * len(messages)
+        return size + REPLY_ROOM > self.context_length
+
+    def _recent_tokens(self) -> int:
+        with self._lock:
+            return sum(memory.tokens(message['content']) for message in self.history['messages'])
 
     def _warm_up(self) -> None:
         logger.info(f'Loading {self.model_name}...')
@@ -120,12 +133,136 @@ class AIModel:
             logger.error(f'Failed to load {self.model_name}: {e}')
             raise RuntimeError(f'Failed to load {self.model_name}')
 
-    def _cache_prompt(self) -> None:
+    def _cache_prompt(self, client: Optional[ollama.Client] = None) -> None:
         # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message
-        self._chat(self._messages_for('')[:-1], num_predict=1)
+        self._chat(self._messages_for('')[:-1], client=client, num_predict=1)
+
+    def heard(self) -> None:
+        # Her next reply needs the room, so the memory work has to finish first
+        if self._over_hard_limit():
+            return
+        self._interrupt_upkeep()
+
+    def _interrupt_upkeep(self) -> None:
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            if self._upkeep_thread and self._upkeep_thread.is_alive():
+                self._stop_upkeep.set()
+                # Closing the connection is the only way to stop a request from another thread
+                self.upkeep_client._client.close()
+
+    def _start_upkeep(self) -> None:
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            if self._upkeep_thread and self._upkeep_thread.is_alive():
+                return
+            self._stop_upkeep.clear()
+            self.upkeep_client = ollama.Client()
+            self._upkeep_thread = threading.Thread(target=self._upkeep, daemon=True)
+            self._upkeep_thread.start()
+
+    def _upkeep_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
+        parts = self.upkeep_client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
+                                        stream=True, think=False, keep_alive=-1, format=schema,
+                                        options={'num_ctx': self.context_length, 'temperature': 0,
+                                                 'num_predict': num_predict})
+        return ''.join(part.message.content for part in parts)
+
+    def _upkeep(self) -> None:
+        logger.info('Updating memory...')
+        try:
+            if self._update_memory():
+                # The start of the prompt changed, so it's read in now instead of when the next reply is waiting
+                self._cache_prompt(self.upkeep_client)
+        # A request on a connection that was closed to stop it comes back as RuntimeError
+        except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError, json.JSONDecodeError) as e:
+            if not self._stop_upkeep.is_set():
+                logger.error(f'Failed to update memory: {e}')
+
+    def _save(self, **changes: Any) -> None:
+        with self._lock:
+            self.history.update(changes)
+            memory.save(self.history_path, self.history)
+
+    def _update_memory(self) -> bool:
+        today = datetime.date.today().isoformat()
+        changed = False
+        while self._waiting is None and not self._stop_upkeep.is_set() and self.history['old_summary']:
+            # In one go a long summary only gives a fact or two
+            piece, rest = memory.summary_piece(self.history['old_summary'], CHUNK_TOKENS)
+            try:
+                facts = memory.facts_from_notes(self._upkeep_chat, self.history['facts'], ' '.join(piece), today)
+            except json.JSONDecodeError as e:
+                if self._stop_upkeep.is_set():
+                    raise
+                # It would fail the same way every time, the diary and the .bak still have this part
+                logger.error(f'Failed to read the facts in a piece of the old summary, skipping it: {e}')
+                facts = self.history['facts']
+            self._save(facts=facts, old_summary=rest)
+            self._fit_memory()
+            changed = True
+        size = min(self.max_token_limit // 2, CHUNK_TOKENS)
+        while not self._stop_upkeep.is_set() and self.history['messages'] and (
+                self._recent_tokens() > self.max_token_limit or self._over_hard_limit()):
+            if self._waiting is not None and not self._over_hard_limit(self._waiting):
+                # A reply is waiting, the rest can be done in the next quiet moment
+                return changed
+            with self._lock:
+                messages = list(self.history['messages'])
+            chunk = messages[:memory.oldest_chunk(messages, size * 2)]
+            facts = self.history['facts']
+            try:
+                # A day at a time, so dates like 'in two weeks' get counted from the day they were said
+                for day, said in memory.by_day(chunk):
+                    facts = memory.update_facts(self._upkeep_chat, facts, memory.transcript(said), day or today)
+            except json.JSONDecodeError as e:
+                if self._stop_upkeep.is_set():
+                    raise
+                # The answer ran out of room, a smaller piece of the chat gives a shorter one
+                if len(chunk) > 2 and size > 1:
+                    size //= 2
+                    continue
+                # Even one exchange didn't work, and it would fail the same way every time, so it only goes in the diary
+                logger.error(f'Failed to read the facts in one exchange, it only goes in the diary: {e}')
+                facts = self.history['facts']
+            diary = memory.write_diary(self._upkeep_chat, self.history['diary'], chunk, facts)
+            # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
+            with self._lock:
+                self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
+                memory.save(self.history_path, self.history)
+            # Kept in size as it goes, a long catch up would grow every prompt after it
+            self._fit_memory()
+            changed = True
+        return self._fit_memory() or changed
+
+    def _fit_memory(self) -> bool:
+        facts = memory.merge_facts(self._upkeep_chat, self.history['facts'], self.facts_token_limit)
+        diary = memory.roll_up_diary(self._upkeep_chat, self.history['diary'], self.diary_token_limit)
+        if facts == self.history['facts'] and diary == self.history['diary']:
+            return False
+        self._save(facts=facts, diary=diary)
+        return True
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        response = self._chat(self._messages_for(input_text), stream=True)
+        if self._over_hard_limit(input_text):
+            logger.info('Memory is full, catching up before replying...')
+            self._waiting = input_text
+            # A run the user stopped by talking has to end before a new one can start
+            if self._upkeep_thread:
+                self._upkeep_thread.join()
+            if self._over_hard_limit(input_text):
+                self._start_upkeep()
+                self._upkeep_thread.join()
+            self._waiting = None
+        else:
+            self.heard()
+        # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
+        self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
+        response = self._chat(self._messages_for(input_text, self._asked_at), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -143,46 +280,25 @@ class AIModel:
             self._carried = input_text
             return
         self._carried = ''
+        now = datetime.datetime.now().isoformat(timespec='seconds')
         with self._lock:
-            self.messages += [{'role': 'user', 'content': input_text}, {'role': 'assistant', 'content': reply}]
-            self._save_history()
-            too_long = (len(self.summary) + sum(len(m['content']) for m in self.messages)) // 4 > self.max_token_limit
-        if too_long and not (self._summary_thread and self._summary_thread.is_alive()):
-            self._summary_thread = threading.Thread(target=self._summarize, daemon=True)
-            self._summary_thread.start()
-
-    def _summarize(self) -> None:
-        logger.info('Summarizing older messages...')
-        with self._lock:
-            # Half the limit at a time, so even a long old history fits in the context
-            cut, size = 0, 0
-            while cut < len(self.messages) and (size // 4 < self.max_token_limit // 2 or self.messages[cut]['role'] != 'user'):
-                size += len(self.messages[cut]['content'])
-                cut += 1
-            conversation = '\n'.join(f"{'User' if m['role'] == 'user' else 'You'}: {m['content']}" for m in self.messages[:cut])
-            prompt = SUMMARY_PROMPT.format(summary=self.summary or 'nothing yet', conversation=conversation)
-        try:
-            response = self._chat([{'role': 'user', 'content': prompt}])
-        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
-            logger.error(f'Failed to summarize older messages: {e}')
-            return
-        summary = response.message.content.strip()
-        if not summary:
-            logger.error('Failed to summarize older messages: the summary came back empty')
-            return
-        with self._lock:
-            self.summary = summary
-            self.messages = self.messages[cut:]
-            self._save_history()
-        # A new summary changes the start of the prompt, which would make the next reply read it all again
-        try:
-            self._cache_prompt()
-        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
-            logger.error(f'Failed to cache the new summary: {e}')
+            self.history['messages'] += [{'role': 'user', 'content': input_text, 'time': self._asked_at or now},
+                                         {'role': 'assistant', 'content': reply, 'time': now}]
+            memory.save(self.history_path, self.history)
+        if self._over_hard_limit():
+            self._start_upkeep()
+        elif self.history['old_summary'] or self._recent_tokens() > self.max_token_limit:
+            with self._lock:
+                if self._timer:
+                    self._timer.cancel()
+                self._timer = threading.Timer(QUIET_GAP, self._start_upkeep)
+                self._timer.daemon = True
+                self._timer.start()
 
     def close(self) -> None:
-        if self._summary_thread:
-            self._summary_thread.join()
+        self._interrupt_upkeep()
+        if self._upkeep_thread:
+            self._upkeep_thread.join()
         try:
             self.client.generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
