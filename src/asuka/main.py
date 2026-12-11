@@ -6,7 +6,6 @@ import time
 from typing import Any, Generator, Iterable, Optional, Tuple
 
 from asuka import ai_model
-from asuka.audio import echo
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -21,11 +20,11 @@ class ConversationManager:
         self._interrupted = threading.Event()
         self._replying = False
         self._reply_started_at = 0.0
-        self._last_partial = ''
         self._first_token_at: Optional[float] = None
-        # Ollama goes last, a model left loaded there stays loaded after a failed start
-        self.tts = None if mute else self._initialize_tts()
+        # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
+        self.tts = None if mute else self._initialize_tts()
+        # Ollama goes last, a model left loaded there stays loaded after a failed start
         self.asuka_ai = self._initialize_ai_model()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
@@ -37,7 +36,7 @@ class ConversationManager:
         except OSError as e:
             logger.error(f'Failed to load TTS: {e}')
             raise RuntimeError('Failed to load TTS')
-        return tts.TTS()
+        return tts.TTS(self.stt.echo_canceller.played if self.stt else None)
 
     def _initialize_stt(self) -> Any:
         logger.info('Initializing STT...')
@@ -46,7 +45,7 @@ class ConversationManager:
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
             raise RuntimeError('Failed to load STT')
-        return stt.STT(lambda text, start, end: self.turns.put((text, start, end)), self._on_text)
+        return stt.STT(self._on_turn, self._on_speech)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
@@ -78,28 +77,30 @@ class ConversationManager:
         while True:
             try:
                 # The timeout lets Ctrl+C through on Windows
-                text, speech_start, speech_end = self.turns.get(timeout=0.1)
+                text, speech_end = self.turns.get(timeout=0.1)
+                break
             except queue.Empty:
                 continue
-            # Started while she was talking, so some of it can be her own voice coming back
-            heard = self.tts.recent_words() if self.tts and speech_start < self.tts.last_audio_at else set()
-            text = echo.strip_echo(text, heard)
-            if not echo.is_echo(text, heard):
-                self.stt.restart()
-                return text, speech_end
+        # Everything said while she was busy gets one answer, not one each
+        while not self.turns.empty():
+            more, speech_end = self.turns.get()
+            text = f'{text} {more}'
+        self.stt.restart()
+        return text, speech_end
 
-    def _on_text(self, text: str) -> None:
-        heard = self.tts.recent_words() if self.tts else set()
-        if echo.new_words(text, heard):
-            self.asuka_ai.heard()
-        if not self._replying:
-            return
-        found = echo.steady_words(text, self._last_partial, heard)
-        self._last_partial = text
-        # Before she makes a sound there's no echo to mix up with the user, so one word is enough
-        audible = self.tts and self.tts.first_audio_at and self.tts.first_audio_at > self._reply_started_at
-        if len(found) >= (self.stt.interrupt_words if audible else 1):
+    def _on_turn(self, text: str, speech_start: float, speech_end: float) -> None:
+        self.turns.put((text, speech_end))
+        # Talking that started just before her reply did never got to stop it
+        if self._replying:
             self.interrupt()
+
+    # Runs on the microphone's thread
+    def _on_speech(self) -> None:
+        if self._replying:
+            self.interrupt()
+        else:
+            # Talking stops her memory work, the network call it makes can't hold up the mic
+            threading.Thread(target=self.asuka_ai.heard, daemon=True).start()
 
     def _printed(self, tokens: Iterable[str]) -> Generator[str, None, None]:
         for token in tokens:
@@ -115,7 +116,6 @@ class ConversationManager:
         self._interrupted.clear()
         self._reply_started_at = time.time()
         self._first_token_at = None
-        self._last_partial = ''
         self._replying = True
         print('AI: ', end='', flush=True)
         tokens = self.asuka_ai.stream(input_text)
