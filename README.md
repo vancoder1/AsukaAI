@@ -31,7 +31,7 @@ AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncerta
 - **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all.
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
-- **Interruptions**: Talk over her and she stops. Her own voice coming back through the speakers, coughs and background noise don't.
+- **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's one paragraph of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
@@ -54,7 +54,7 @@ flowchart LR
 2. When you go quiet, **Smart Turn**, a small model that listens to how you said it and not only to the silence, decides whether you're done. If it thinks you aren't, she gives you up to 2 more seconds.
 3. Your words go to the model in **Ollama**, together with her personality, what she knows about you, her diary of earlier talks and the recent messages.
 4. The reply comes back a word at a time. Each finished sentence goes straight to the voice, so she's already talking while the rest is being written.
-5. The microphone stays on the whole time. Words she just said herself are filtered out, so only new words from you make her stop.
+5. The microphone stays on the whole time. Echo cancellation takes her own voice out of it, so speakers work as well as headphones, and **Silero VAD** stops her as soon as it hears you.
 
 ## 🖥️ System Requirements
 
@@ -103,6 +103,7 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     - **Moonshine** speech recognition model, 260 MB
     - **Kokoro** voice, about 100 MB
     - **Smart Turn**, 9 MB
+    - **Silero VAD**, 2 MB
 
     After that she starts in a few seconds and works offline.
 
@@ -119,8 +120,9 @@ Wait for `Listening, just start talking` and say something.
 ### Talking to her
 
 - Talk normally. She answers when you're done, and waits if you stop in the middle of a sentence.
-- To interrupt, just keep talking. It takes two words she didn't just say herself, so "wait, stop" works but a lone "stop" doesn't. She answers that one once she's done.
-- Headphones work best. On speakers she hears herself, and a short word said over her voice can get lost.
+- To interrupt, just talk. She stops right away, remembers how far she got, and answers what you said.
+- For the first few seconds she talks after starting up she's still learning how your room sounds, so it takes about half a second of talking to stop her.
+- Everything you say while she's busy gets one answer, not one each.
 - Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself within 10 minutes.
 
 ### Text mode
@@ -161,7 +163,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.vad_threshold` | `0.5` | How sure it has to be that someone is talking, from 0 to 1 |
 | `stt.vad_window` | `0.25` | Seconds of audio the voice detection looks at, shorter reacts quicker |
 | `stt.max_pause` | `2.0` | Seconds she waits when you stop in the middle of a sentence |
-| `stt.interrupt_words` | `2` | New words it takes to interrupt her |
+| `stt.interrupt_after` | `0.1` | Seconds of your voice it takes to stop her while she talks |
 | `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
 | `tts.voice` | `"kokoro_af_heart"` | Her voice |
 | `tts.speed` | `1.0` | How fast she talks |
@@ -214,7 +216,7 @@ A `\` at the end of a line joins it with the next one. Keep the replies short, s
 
 - **`Failed to connect to Ollama`**: Ollama isn't running. Start the Ollama app, or `ollama serve` on Linux, then start Asuka again. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address.
 - **`Failed to open the microphone`**: No microphone was found or access to it is blocked. On Windows, allow desktop apps under *Settings > Privacy & security > Microphone*. On macOS, allow your terminal app under *System Settings > Privacy & Security > Microphone*. `--text` works without one.
-- **She stops talking by herself**: Her voice from the speakers reaches the microphone loud enough to sound like new words. Use headphones, turn the speakers down, or set `stt.interrupt_words = 3`.
+- **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.
 - **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
