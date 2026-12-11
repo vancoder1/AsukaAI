@@ -58,6 +58,7 @@ class AIModel:
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
         self.upkeep_client = ollama.Client()
+        self.ping_client = ollama.Client()
         self.history = memory.load(self.history_path)
         logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
@@ -149,13 +150,15 @@ class AIModel:
         return pinger
 
     def _keep_loaded(self) -> None:
-        client = ollama.Client()
         while not self._closed.wait(PING_GAP):
             try:
                 # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
-                client.generate(model=self.model_name, keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length})
-            except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
-                logger.error(f'Failed to keep {self.model_name} loaded: {e}')
+                self.ping_client.generate(model=self.model_name, keep_alive=KEEP_ALIVE,
+                                          options={'num_ctx': self.context_length})
+            # A closed client, from close(), comes back as RuntimeError
+            except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
+                if not self._closed.is_set():
+                    logger.error(f'Failed to keep {self.model_name} loaded: {e}')
 
     def heard(self) -> None:
         # Her next reply needs the room, so the memory work has to finish first
@@ -178,7 +181,8 @@ class AIModel:
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
-            if self._upkeep_thread and self._upkeep_thread.is_alive():
+            # A timer that already went off can still get here after close()
+            if self._closed.is_set() or (self._upkeep_thread and self._upkeep_thread.is_alive()):
                 return
             self._stop_upkeep.clear()
             # A closed client can't send anything, so every run gets a new one
@@ -335,7 +339,8 @@ class AIModel:
         self._closed.set()
         self._interrupt_upkeep()
         self._wait_for(self._upkeep_thread)
-        # A ping that comes in after the unload would load the model again
+        # A ping after the unload would load the model again, and a slow one would hold up quitting
+        self.ping_client.close()
         self._wait_for(self.pinger)
         try:
             self.client.generate(model=self.model_name, keep_alive=0)

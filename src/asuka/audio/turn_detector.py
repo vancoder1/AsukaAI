@@ -1,5 +1,6 @@
 import os
 import shutil
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -68,6 +69,9 @@ class SmartTurn:
                 with (urllib.request.urlopen(MODEL_URL, timeout=DOWNLOAD_TIMEOUT) as response,
                       open(f'{self.model_path}.part', 'wb') as file):
                     shutil.copyfileobj(response, file)
+                    # A connection that drops halfway just ends the copy, the file would be cut off
+                    if response.length:
+                        raise urllib.error.ContentTooShortError(f'{response.length} bytes were missing', None)
             except OSError as e:
                 logger.error(f'Failed to download Smart Turn model: {e}')
                 raise ConnectionError('Failed to download Smart Turn model')

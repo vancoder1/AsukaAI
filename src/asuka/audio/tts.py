@@ -20,8 +20,8 @@ SPEED = config.get('tts.speed')
 
 # Emoji and markdown symbols, the voice would read them out
 UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
-# An action like *smiles* is short, a * still open after this many characters wasn't one
-MAX_ACTION = 40
+# Even a long action like *leans back and crosses her arms* is shorter, a * open this long wasn't one
+MAX_ACTION = 200
 # Seconds without a call from the speaker before it counts as gone, like headphones that got turned off
 DEVICE_TIMEOUT = 2.0
 
@@ -29,22 +29,25 @@ DEVICE_TIMEOUT = 2.0
 def _speakable(pieces: Iterable[str]) -> Iterator[str]:
     # What came after a *, held back until it's clear whether it's an action like *smiles*
     held = None
+    previous = ' '
     for piece in pieces:
         kept = ''
         for char in piece:
             if held is None:
-                if char == '*':
+                # A * inside a word never starts an action, like f*ck or the * at the end of *smiles*
+                if char == '*' and not previous.isalnum():
                     held = ''
-                else:
+                elif char != '*':
                     kept += char
             elif char == '*':
                 held = None
-            # A * with a space after it, like a bullet or "2 * 3", or one that never closes isn't an action
-            elif (not held and char.isspace()) or len(held) >= MAX_ACTION:
+            # A * with a space after it is a bullet or "2 * 3", and an action doesn't go over a line or run this long
+            elif (not held and char.isspace()) or char == '\n' or len(held) >= MAX_ACTION:
                 kept += held + char
                 held = None
             else:
                 held += char
+            previous = char
         kept = UNSPEAKABLE.sub('', kept)
         if kept:
             yield kept
@@ -180,12 +183,13 @@ class TTS:
 
     def _reopen_player(self) -> bool:
         logger.error('Audio output stopped, opening it again...')
-        self._last_play_at = time.time()
         old_player = self.player
         try:
             self.player = self._initialize_player()
         except RuntimeError:
             return False
+        # Opening a bluetooth device can take a while, that time doesn't count
+        self._last_play_at = time.time()
         try:
             old_player.close()
         except sd.PortAudioError as e:

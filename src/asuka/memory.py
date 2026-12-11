@@ -352,8 +352,9 @@ def _past(fact: Dict[str, str], today: datetime.date) -> bool:
         except ValueError:
             # Some other word before a number, like 'Lesson 30, 2026'
             continue
-    # The model leaves a 'tomorrow' in now and then, it counts from the day the fact was heard
-    if re.search(r'\b(today|tonight|tomorrow)\b', fact['text'], re.I):
+    # The model leaves a 'tomorrow' in now and then, it counts from the day the fact was heard. Not 'today', that's
+    # often something that happened, like getting a cat
+    if re.search(r'\b(tonight|tomorrow)\b', fact['text'], re.I):
         dates.append(datetime.date.fromisoformat(fact['date']) + datetime.timedelta(days=1))
     return bool(dates) and max(dates) < today
 

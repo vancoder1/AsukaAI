@@ -121,7 +121,7 @@ Wait for `Listening, just start talking` and say something.
 - Talk normally. She answers when you're done, and waits if you stop in the middle of a sentence.
 - To interrupt, just keep talking. It takes two words she didn't just say herself, so "wait, stop" works but a lone "stop" doesn't. She answers that one once she's done.
 - Headphones work best. On speakers she hears herself, and a short word said over her voice can get lost.
-- Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself 10 minutes later.
+- Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself within 10 minutes.
 
 ### Text mode
 
