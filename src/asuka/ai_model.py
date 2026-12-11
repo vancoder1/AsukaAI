@@ -155,7 +155,9 @@ class AIModel:
 
     def _start_upkeep(self) -> None:
         with self._lock:
-            self._timer = None
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
             if self._upkeep_thread and self._upkeep_thread.is_alive():
                 return
             self._stop_upkeep.clear()

@@ -131,11 +131,13 @@ def load(path: str) -> Dict[str, Any]:
         roles = {'human': 'user', 'ai': 'assistant'}
         converted['messages'] = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
                                  for message in history if message['type'] in roles]
-        return converted
-    converted['messages'] = [{**message, 'time': None} for message in history['messages']]
-    if history['summary']:
-        converted['diary'] = [{'start': None, 'end': datetime.date.today().isoformat(), 'text': history['summary']}]
-        converted['old_summary'] = history['summary']
+    else:
+        converted['messages'] = [{**message, 'time': None} for message in history['messages']]
+        if history['summary']:
+            converted['diary'] = [{'start': None, 'end': datetime.date.today().isoformat(), 'text': history['summary']}]
+            converted['old_summary'] = history['summary']
+    # Saved right away, otherwise every start until her first reply makes another .bak
+    save(path, converted)
     return converted
 
 
