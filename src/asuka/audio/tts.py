@@ -8,6 +8,7 @@ import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TextToSpeech
 
+from asuka import console
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
@@ -25,6 +26,8 @@ MAX_ACTION = 200
 DEVICE_TIMEOUT = 2.0
 # How fast the voice reads at speed 1, to guess the length of a sentence that isn't fully made yet
 CHARS_PER_SECOND = 15
+SPEAKERS_HINT = ('Check that your speakers or headphones are plugged in and turned on\n'
+                 'Run with --devices to see the speakers there are')
 
 
 def _speakable(pieces: Iterable[str]) -> Iterator[str]:
@@ -97,18 +100,21 @@ class TTS:
         self._cancelling: Optional[threading.Thread] = None
         self._played = threading.Event()
         self._lock = threading.Lock()
-        self.engine = self._initialize_engine()
-        self.sample_rate = self._warm_up()
+        with console.step(f'Loading TTS voice {self.voice}', f'Voice, {self.voice}'):
+            self.engine = self._initialize_engine()
+            self.sample_rate = self._warm_up()
         self.player = self._initialize_player()
 
     def _initialize_engine(self) -> TextToSpeech:
-        logger.info(f'Loading TTS voice {self.voice}...')
         try:
             return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
-        # OSError is a download that didn't go through
-        except (MoonshineError, OSError) as e:
+        except OSError as e:
+            logger.error(f'Failed to download TTS voice {self.voice}: {e}')
+            raise console.Failure(f'Failed to download TTS voice {self.voice}', console.ONLINE_HINT)
+        except MoonshineError as e:
             logger.error(f'Failed to load TTS voice {self.voice}: {e}')
-            raise RuntimeError(f'Failed to load TTS voice {self.voice}')
+            raise console.Failure(f'Failed to load TTS voice {self.voice}',
+                                  'Check tts.voice and tts.language in config/config.toml')
 
     def _warm_up(self) -> int:
         _, sample_rate = self.engine.synthesize('Hello.')
@@ -128,7 +134,7 @@ class TTS:
             player.start()
         except sd.PortAudioError as e:
             logger.error(f'Failed to open audio output: {e}')
-            raise RuntimeError('Failed to open audio output')
+            raise console.Failure('Failed to open audio output', SPEAKERS_HINT)
         return player
 
     def _play(self, outdata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:

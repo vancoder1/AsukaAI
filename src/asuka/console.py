@@ -27,6 +27,8 @@ THEME = Theme({
 if not sys.stdout.isatty():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+ONLINE_HINT = "Check that you're online, it only has to download once"
+
 window = Console(theme=THEME, highlight=False)
 verbose = False
 
@@ -98,6 +100,8 @@ def step(text: str, done: str) -> Iterator[None]:
         with _lock:
             _view.step = None
         _redraw()
+    if not done:
+        return
     took = time.time() - _view.step_started
     line = Text.assemble(('✓ ', 'ok'), done)
     if took >= 1:

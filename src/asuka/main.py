@@ -5,10 +5,16 @@ import threading
 import time
 from typing import Any, Generator, Iterable, Optional, Tuple
 
+from rich.text import Text
+
 from asuka import ai_model
+from asuka import console
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
+
+PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
+                  'Text mode with --mute works without it')
 
 
 class ConversationManager:
@@ -29,22 +35,20 @@ class ConversationManager:
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
-        logger.info('Initializing TTS...')
         try:
             from asuka.audio import tts
         # On Linux that's usually PortAudio not being installed
         except OSError as e:
             logger.error(f'Failed to load TTS: {e}')
-            raise RuntimeError('Failed to load TTS')
+            raise console.Failure('Failed to load TTS', PORTAUDIO_HINT)
         return tts.TTS(self.stt.echo_canceller.played if self.stt else None)
 
     def _initialize_stt(self) -> Any:
-        logger.info('Initializing STT...')
         try:
             from asuka.audio import stt
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
-            raise RuntimeError('Failed to load STT')
+            raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
         return stt.STT(self._on_turn, self._on_speech)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
@@ -55,6 +59,9 @@ class ConversationManager:
         if self.stt:
             self.stt.start()
             logger.info('Listening, just start talking')
+            console.window.print('Listening, just start talking', style='asuka')
+        else:
+            console.window.print('Type to her and press Enter, exit to quit', style='asuka')
         while True:
             if self.text_mode:
                 input_text = self._read_typed_input()
@@ -147,7 +154,6 @@ class ConversationManager:
             self.tts.stop()
 
     def close(self) -> None:
-        logger.info('Closing...')
         self.interrupt()
         if self.stt:
             self.stt.close()
@@ -161,20 +167,34 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--text', action='store_true', help='Type to Asuka instead of talking')
     parser.add_argument('--mute', action='store_true', help="Don't speak the replies out loud")
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
+    parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     return parser.parse_args()
+
+
+def _print_header(session_id: str) -> None:
+    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
+    console.window.print(header)
 
 
 def main() -> None:
     args = parse_args()
+    console.verbose = args.verbose
+    _print_header(args.session or ai_model.SESSION_ID)
     manager = None
+    failure = None
     try:
         manager = ConversationManager(args.text, args.mute, args.session)
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
-    except (ConnectionError, RuntimeError):
-        # Already logged where it happened
-        sys.exit(1)
+    except (ConnectionError, RuntimeError) as e:
+        failure = e
     finally:
         if manager:
-            manager.close()
+            with console.step('Saying goodbye', ''):
+                manager.close()
+    if failure:
+        # The error itself is already in the window, logged where it happened
+        console.failed(failure, lc.LOG_FILE)
+        sys.exit(1)
+    console.window.print('Bye!', style='asuka')

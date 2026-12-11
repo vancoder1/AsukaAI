@@ -27,8 +27,7 @@ where uv >nul 2>nul || (
 echo Starting Asuka...
 uv run --locked asuka %*
 if %errorlevel% neq 0 (
-    echo [ERROR] Application crashed with code %errorlevel%
-    echo [HELP] Check that Ollama is running, or run install.bat again
+    echo [ERROR] Asuka stopped, see above
 )
 
 :end

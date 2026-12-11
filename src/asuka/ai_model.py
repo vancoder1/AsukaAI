@@ -8,6 +8,7 @@ import httpx
 import ollama
 
 from asuka import ROOT
+from asuka import console
 from asuka import memory
 from asuka.utils import config
 from asuka.utils import logging_config as lc
@@ -35,6 +36,7 @@ CHUNK_TOKENS = 256
 KEEP_ALIVE = '10m'
 # Seconds between the pings that keep the model loaded while Asuka runs
 PING_GAP = 240
+OLLAMA_HINT = 'Start the Ollama app, or run ollama serve\nIf it runs on another computer, set OLLAMA_HOST to its address'
 
 
 class AIModel:
@@ -72,10 +74,10 @@ class AIModel:
         self._waiting: Optional[str] = None
         if self._over_hard_limit():
             # Ollama refuses a prompt that doesn't fit, so this can't wait for a quiet moment
-            logger.info('Catching up on memory...')
-            self._waiting = ''
-            self._upkeep()
-            self._waiting = None
+            with console.step('Catching up on memory', 'Memory caught up'):
+                self._waiting = ''
+                self._upkeep()
+                self._waiting = None
         self._warm_up()
         self.pinger = self._initialize_pinger()
 
@@ -86,12 +88,13 @@ class AIModel:
         except ollama.ResponseError as re:
             if re.status_code != 404:
                 logger.error(f'Failed to find model {self.model_name}: {re.error}')
-                raise RuntimeError(f'Failed to find model {self.model_name}')
+                raise console.Failure(f'Failed to find model {self.model_name}',
+                                      'llama.model has to be a model from https://ollama.com/library')
             logger.info(f'Model {self.model_name} not found, attempting to pull it...')
             self._pull_model(client)
         except (ConnectionError, httpx.HTTPError) as ce:
-            logger.error(f'Connection Error: {ce}')
-            raise ConnectionError('Failed to connect to Ollama')
+            logger.error(f'Failed to connect to Ollama: {ce}')
+            raise console.Failure('Failed to connect to Ollama', OLLAMA_HINT)
         return client
 
     def _pull_model(self, client: ollama.Client) -> None:
@@ -107,7 +110,8 @@ class AIModel:
                     logger.info(f'Pulling {self.model_name}: {status}')
         except (ollama.ResponseError, httpx.HTTPError) as ep:
             logger.error(f'Failed to pull model {self.model_name}: {ep}')
-            raise RuntimeError(f'Failed to pull model {self.model_name}')
+            raise console.Failure(f'Failed to pull model {self.model_name}',
+                                  f"Check that you're online and that {self.model_name} is in https://ollama.com/library")
 
     def _messages_for(self, input_text: str, time: Optional[str] = None) -> List[Dict[str, str]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
@@ -133,12 +137,13 @@ class AIModel:
             return sum(memory.tokens(message['content']) for message in self.history['messages'])
 
     def _warm_up(self) -> None:
-        logger.info(f'Loading {self.model_name}...')
-        try:
-            self._cache_prompt()
-        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
-            logger.error(f'Failed to load {self.model_name}: {e}')
-            raise RuntimeError(f'Failed to load {self.model_name}')
+        with console.step(f'Loading {self.model_name}', self.model_name):
+            try:
+                self._cache_prompt()
+            except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+                logger.error(f'Failed to load {self.model_name}: {e}')
+                raise console.Failure(f'Failed to load {self.model_name}',
+                                      'A model too big for your RAM or VRAM fails here too, try a smaller llama.model')
 
     def _cache_prompt(self, client: Optional[ollama.Client] = None) -> None:
         # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message

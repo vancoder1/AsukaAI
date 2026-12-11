@@ -8,6 +8,7 @@ import sounddevice as sd
 from moonshine_voice import MoonshineError, TranscriptEventListener, get_model_for_language, string_to_model_arch
 from moonshine_voice.transcriber import LineCompleted, LineStarted, Transcriber
 
+from asuka import console
 from asuka.audio import echo_canceller, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import logging_config as lc
@@ -21,6 +22,8 @@ VAD_WINDOW = config.get('stt.vad_window')
 MAX_PAUSE = config.get('stt.max_pause')
 INTERRUPT_AFTER = config.get('stt.interrupt_after')
 SAMPLE_RATE = 16000
+MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
+            'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
 
@@ -69,24 +72,28 @@ class STT(TranscriptEventListener):
         self.worker = threading.Thread(target=self._transcribe, daemon=True)
 
     def _initialize_voice_detector(self) -> voice_detector.SileroVAD:
-        logger.info('Loading Silero VAD...')
-        return voice_detector.SileroVAD()
+        with console.step('Loading Silero VAD', 'Voice detection'):
+            return voice_detector.SileroVAD()
 
     def _initialize_turn_detector(self) -> turn_detector.SmartTurn:
-        logger.info('Loading Smart Turn...')
-        return turn_detector.SmartTurn()
+        with console.step('Loading Smart Turn', 'Smart Turn'):
+            return turn_detector.SmartTurn()
 
     def _initialize_transcriber(self) -> Transcriber:
-        logger.info(f'Loading STT model {self.model}...')
-        try:
-            model_path, model_arch = get_model_for_language(self.language, string_to_model_arch(self.model))
-            # A shorter window than the default 0.5s starts lines sooner
-            return Transcriber(model_path, model_arch,
-                               options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
-        # ValueError is a model name it doesn't know, OSError a download that didn't go through
-        except (MoonshineError, ValueError, OSError) as e:
-            logger.error(f'Failed to load STT model {self.model}: {e}')
-            raise RuntimeError(f'Failed to load STT model {self.model}')
+        with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
+            try:
+                model_path, model_arch = get_model_for_language(self.language, string_to_model_arch(self.model))
+                # A shorter window than the default 0.5s starts lines sooner
+                return Transcriber(model_path, model_arch,
+                                   options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
+            except OSError as e:
+                logger.error(f'Failed to download STT model {self.model}: {e}')
+                raise console.Failure(f'Failed to download STT model {self.model}', console.ONLINE_HINT)
+            # ValueError is a model name it doesn't know
+            except (MoonshineError, ValueError) as e:
+                logger.error(f'Failed to load STT model {self.model}: {e}')
+                raise console.Failure(f'Failed to load STT model {self.model}',
+                                      'stt.model has to be medium-streaming, small-streaming or tiny-streaming')
 
     def _initialize_stream(self) -> Any:
         stream = self.transcriber.create_stream()
@@ -113,7 +120,7 @@ class STT(TranscriptEventListener):
             self.mic.start()
         except sd.PortAudioError as e:
             logger.error(f'Failed to open the microphone: {e}')
-            raise RuntimeError('Failed to open the microphone')
+            raise console.Failure('Failed to open the microphone', MIC_HINT)
         self.started_at = time.time()
 
     def restart(self) -> None:

@@ -3,6 +3,7 @@ import shutil
 import urllib.error
 import urllib.request
 
+from asuka import console
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -25,5 +26,5 @@ def fetch(url: str, path: str, name: str) -> None:
                 raise urllib.error.ContentTooShortError(f'{response.length} bytes were missing', None)
     except OSError as e:
         logger.error(f'Failed to download {name}: {e}')
-        raise ConnectionError(f'Failed to download {name}')
+        raise console.Failure(f'Failed to download {name}', console.ONLINE_HINT)
     os.replace(f'{path}.part', path)
