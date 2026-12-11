@@ -137,7 +137,10 @@ class ConversationManager:
                         f"first token {self._first_token_at - self._reply_started_at:.2f}s)")
 
     def interrupt(self) -> None:
-        if self._replying and not self._interrupted.is_set():
+        # Every partial after the first one would stop her again
+        if self._interrupted.is_set():
+            return
+        if self._replying:
             logger.info('Interrupted')
         self._interrupted.set()
         if self.tts:

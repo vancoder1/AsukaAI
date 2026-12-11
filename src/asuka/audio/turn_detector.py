@@ -1,4 +1,6 @@
 import os
+import shutil
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -10,6 +12,8 @@ from asuka.utils import logging_config as lc
 logger = lc.configure_logger(__name__)
 
 MODEL_URL = 'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx'
+# Seconds the download can hang without getting any data before it gives up
+DOWNLOAD_TIMEOUT = 30
 MODEL_PATH = os.path.join(ROOT, 'models', 'smart-turn-v3.2-cpu.onnx')
 SAMPLE_RATE = 16000
 WINDOW = 8 * SAMPLE_RATE
@@ -62,7 +66,12 @@ class SmartTurn:
             logger.info('Downloading Smart Turn model...')
             os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
             try:
-                urllib.request.urlretrieve(MODEL_URL, f'{self.model_path}.part')
+                with (urllib.request.urlopen(MODEL_URL, timeout=DOWNLOAD_TIMEOUT) as response,
+                      open(f'{self.model_path}.part', 'wb') as file):
+                    shutil.copyfileobj(response, file)
+                    # A connection that drops halfway just ends the copy, the file would be cut off
+                    if response.length:
+                        raise urllib.error.ContentTooShortError(f'{response.length} bytes were missing', None)
             except OSError as e:
                 logger.error(f'Failed to download Smart Turn model: {e}')
                 raise ConnectionError('Failed to download Smart Turn model')
