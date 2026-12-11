@@ -41,7 +41,10 @@ strange in it, said as if it's completely ordinary."""
 # Long term memory goes in history_dir/session_id.json
 history_dir = "data/chats"
 session_id = "asuka_session"
-# Once the chat history grows past this many tokens, older messages get summarized
-max_token_limit = 6144
-# Tokens the model sees at once, keep it above max_token_limit
+# Once the recent messages pass this many tokens, the oldest get moved into her memory while you're quiet
+max_token_limit = 4096
+# Room for what she knows about you and for her diary of your talks
+facts_token_limit = 1000
+diary_token_limit = 800
+# Tokens the model sees at once, all of the above and her reply have to fit in it
 context_length = 8192

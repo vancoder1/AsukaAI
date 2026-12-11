@@ -89,9 +89,11 @@ class ConversationManager:
                 return text, speech_end
 
     def _on_text(self, text: str) -> None:
+        heard = self.tts.recent_words() if self.tts else set()
+        if echo.new_words(text, heard):
+            self.asuka_ai.heard()
         if not self._replying:
             return
-        heard = self.tts.recent_words() if self.tts else set()
         found = echo.steady_words(text, self._last_partial, heard)
         self._last_partial = text
         # Before she makes a sound there's no echo to mix up with the user, so one word is enough
