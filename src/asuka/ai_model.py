@@ -31,6 +31,10 @@ REPLY_ROOM = 512
 MESSAGE_TOKENS = 6
 # Tokens of chat moved into her memory at a time, small enough to be done in a short pause
 CHUNK_TOKENS = 256
+# Ollama lets go of the model this long after the last request, so closing the window doesn't keep it loaded for good
+KEEP_ALIVE = '10m'
+# Seconds between the pings that keep the model loaded while Asuka runs
+PING_GAP = 240
 
 
 class AIModel:
@@ -62,6 +66,7 @@ class AIModel:
         self._stop_upkeep = threading.Event()
         self._timer: Optional[threading.Timer] = None
         self._upkeep_thread: Optional[threading.Thread] = None
+        self._closed = threading.Event()
         # What a reply that waits for the memory work is going to say, None when nothing waits
         self._waiting: Optional[str] = None
         if self._over_hard_limit():
@@ -71,6 +76,7 @@ class AIModel:
             self._upkeep()
             self._waiting = None
         self._warm_up()
+        self.pinger = self._initialize_pinger()
 
     def _initialize_client(self) -> ollama.Client:
         client = ollama.Client()
@@ -114,7 +120,7 @@ class AIModel:
     def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
               **options: Any) -> Any:
         return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
-                                            keep_alive=-1, options={'num_ctx': self.context_length, **options})
+                                            keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length, **options})
 
     def _over_hard_limit(self, input_text: str = '') -> bool:
         messages = self._messages_for(input_text)
@@ -137,6 +143,20 @@ class AIModel:
         # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message
         self._chat(self._messages_for('')[:-1], client=client, num_predict=1)
 
+    def _initialize_pinger(self) -> threading.Thread:
+        pinger = threading.Thread(target=self._keep_loaded, daemon=True)
+        pinger.start()
+        return pinger
+
+    def _keep_loaded(self) -> None:
+        client = ollama.Client()
+        while not self._closed.wait(PING_GAP):
+            try:
+                # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
+                client.generate(model=self.model_name, keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length})
+            except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+                logger.error(f'Failed to keep {self.model_name} loaded: {e}')
+
     def heard(self) -> None:
         # Her next reply needs the room, so the memory work has to finish first
         if self._over_hard_limit():
@@ -151,7 +171,7 @@ class AIModel:
             if self._upkeep_thread and self._upkeep_thread.is_alive():
                 self._stop_upkeep.set()
                 # Closing the connection is the only way to stop a request from another thread
-                self.upkeep_client._client.close()
+                self.upkeep_client.close()
 
     def _start_upkeep(self) -> None:
         with self._lock:
@@ -161,13 +181,20 @@ class AIModel:
             if self._upkeep_thread and self._upkeep_thread.is_alive():
                 return
             self._stop_upkeep.clear()
+            # A closed client can't send anything, so every run gets a new one
+            self.upkeep_client.close()
             self.upkeep_client = ollama.Client()
             self._upkeep_thread = threading.Thread(target=self._upkeep, daemon=True)
             self._upkeep_thread.start()
 
+    def _wait_for(self, thread: Optional[threading.Thread]) -> None:
+        # Short waits so Ctrl+C still gets through on Windows
+        while thread and thread.is_alive():
+            thread.join(0.1)
+
     def _upkeep_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
         parts = self.upkeep_client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
-                                        stream=True, think=False, keep_alive=-1, format=schema,
+                                        stream=True, think=False, keep_alive=KEEP_ALIVE, format=schema,
                                         options={'num_ctx': self.context_length, 'temperature': 0,
                                                  'num_predict': num_predict})
         return ''.join(part.message.content for part in parts)
@@ -175,13 +202,20 @@ class AIModel:
     def _upkeep(self) -> None:
         logger.info('Updating memory...')
         try:
-            if self._update_memory():
-                # The start of the prompt changed, so it's read in now instead of when the next reply is waiting
-                self._cache_prompt(self.upkeep_client)
+            changed = self._update_memory()
         # A request on a connection that was closed to stop it comes back as RuntimeError
         except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError, json.JSONDecodeError) as e:
             if not self._stop_upkeep.is_set():
                 logger.error(f'Failed to update memory: {e}')
+            return
+        if not changed:
+            return
+        try:
+            # The start of the prompt changed, so it's read in now instead of when the next reply is waiting
+            self._cache_prompt(self.upkeep_client)
+        except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
+            if not self._stop_upkeep.is_set():
+                logger.error(f'Failed to load the new memory into {self.model_name}: {e}')
 
     def _save(self, **changes: Any) -> None:
         with self._lock:
@@ -205,7 +239,8 @@ class AIModel:
             self._save(facts=facts, old_summary=rest)
             self._fit_memory()
             changed = True
-        size = min(self.max_token_limit // 2, CHUNK_TOKENS)
+        normal_size = min(self.max_token_limit // 2, CHUNK_TOKENS)
+        size = normal_size
         while not self._stop_upkeep.is_set() and self.history['messages'] and (
                 self._recent_tokens() > self.max_token_limit or self._over_hard_limit()):
             if self._waiting is not None and not self._over_hard_limit(self._waiting):
@@ -213,7 +248,7 @@ class AIModel:
                 return changed
             with self._lock:
                 messages = list(self.history['messages'])
-            chunk = messages[:memory.oldest_chunk(messages, size * 2)]
+            chunk = messages[:memory.oldest_chunk(messages, size)]
             facts = self.history['facts']
             try:
                 # A day at a time, so dates like 'in two weeks' get counted from the day they were said
@@ -237,6 +272,8 @@ class AIModel:
             # Kept in size as it goes, a long catch up would grow every prompt after it
             self._fit_memory()
             changed = True
+            # The smaller size was only for the part that didn't fit
+            size = normal_size
         return self._fit_memory() or changed
 
     def _fit_memory(self) -> bool:
@@ -252,11 +289,10 @@ class AIModel:
             logger.info('Memory is full, catching up before replying...')
             self._waiting = input_text
             # A run the user stopped by talking has to end before a new one can start
-            if self._upkeep_thread:
-                self._upkeep_thread.join()
+            self._wait_for(self._upkeep_thread)
             if self._over_hard_limit(input_text):
                 self._start_upkeep()
-                self._upkeep_thread.join()
+                self._wait_for(self._upkeep_thread)
             self._waiting = None
         else:
             self.heard()
@@ -296,9 +332,11 @@ class AIModel:
                 self._timer.start()
 
     def close(self) -> None:
+        self._closed.set()
         self._interrupt_upkeep()
-        if self._upkeep_thread:
-            self._upkeep_thread.join()
+        self._wait_for(self._upkeep_thread)
+        # A ping that comes in after the unload would load the model again
+        self._wait_for(self.pinger)
         try:
             self.client.generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:

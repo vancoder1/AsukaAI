@@ -82,7 +82,7 @@ flowchart LR
     sudo pacman -S portaudio          # Arch
     ```
 
-You don't need Python. The installer brings its own and doesn't touch any Python you already have.
+You don't need Python. The installer gets one by itself and doesn't change any Python you already have.
 
 ### Install
 
@@ -96,7 +96,7 @@ You don't need Python. The installer brings its own and doesn't touch any Python
     - **Windows**: Double-click `install.bat`, or run `.\install.bat` in a terminal.
     - **Linux and macOS**: `./install.sh`
 
-    It installs [uv](https://docs.astral.sh/uv/) if you don't have it, and uv puts Python 3.12 and the rest into a `.venv` folder inside the project. Running it again is safe.
+    It installs [uv](https://docs.astral.sh/uv/) if you don't have it. uv uses a Python 3.12 you already have or downloads its own into your user folder, and puts everything else into a `.venv` folder inside the project. Running it again is safe.
 
 3. **Start her once** (see below) while you're online. The first start downloads about 7 GB:
     - **Gemma 4** through Ollama, 6.6 GB
@@ -121,7 +121,7 @@ Wait for `Listening, just start talking` and say something.
 - Talk normally. She answers when you're done, and waits if you stop in the middle of a sentence.
 - To interrupt, just keep talking. It takes two words she didn't just say herself, so "wait, stop" works but a lone "stop" doesn't. She answers that one once she's done.
 - Headphones work best. On speakers she hears herself, and a short word said over her voice can get lost.
-- Press `Ctrl+C` to quit, that also unloads the model from Ollama. Closing the window works too, but then the model stays loaded in Ollama and takes up RAM or VRAM until you run `ollama stop gemma4:e4b` or quit Ollama.
+- Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself 10 minutes later.
 
 ### Text mode
 

@@ -118,7 +118,8 @@ def load(path: str) -> Dict[str, Any]:
         logger.error(f'Failed to read chat history {path}: {e}')
         raise RuntimeError(f'Failed to read chat history {path}')
     if isinstance(history, dict) and 'facts' in history:
-        return history
+        # A hand edited file can be missing a part, that part starts out empty
+        return {**_empty(), **history}
     # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
     # a .bak with the only full copy of the history from before that, so it never gets written over
     backup, number = f'{path}.bak', 1
@@ -237,9 +238,9 @@ def transcript(messages: List[Dict[str, Any]]) -> str:
 
 
 def oldest_chunk(messages: List[Dict[str, Any]], limit: int) -> int:
-    # Half the limit at a time, cut where the user starts talking so a reply stays with what it answers
+    # Cut where the user starts talking, so a reply stays with what it answers
     cut, size = 0, 0
-    while cut < len(messages) and (size < limit // 2 or messages[cut]['role'] != 'user'):
+    while cut < len(messages) and (size < limit or messages[cut]['role'] != 'user'):
         size += tokens(messages[cut]['content'])
         cut += 1
     return cut
@@ -262,6 +263,8 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
             if changed < MAX_FACT_CHANGES:
                 kept[number - 1] = {'text': text, 'date': day}
                 changed += 1
+            else:
+                logger.info(f'Skipped a change, too many in one go: {text}')
         elif not any(_same(text, fact['text']) for fact in facts + added):
             added.append({'text': text, 'date': day})
     listed = [item['fact'] for item in changes['facts']]
@@ -270,10 +273,15 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
         if not 1 <= number <= len(facts) or any(_same(text, facts[number - 1]['text']) for text in listed):
             # Listed again in the same answer, so it was only said again
             continue
-        if kept[number - 1] is facts[number - 1] and changed < MAX_FACT_CHANGES:
+        if kept[number - 1] is not facts[number - 1]:
+            # A new fact already took its place
+            continue
+        if changed < MAX_FACT_CHANGES:
             logger.info(f"Forgot: {facts[number - 1]['text']} ({item['user_words']})")
             kept[number - 1] = None
             changed += 1
+        else:
+            logger.info(f"Skipped forgetting, too many changes in one go: {facts[number - 1]['text']}")
     return [fact for fact in kept if fact] + added
 
 
@@ -314,6 +322,10 @@ def write_diary(chat: Chat, diary: List[Dict[str, Any]], messages: List[Dict[str
         prompt = DIARY_PROMPT.format(facts=_facts_text(facts) or 'Nothing yet.', earlier=earlier,
                                      conversation=transcript(said))
         text = chat(prompt, None, 200).strip()
+        if not text:
+            # An empty entry would only take up a line, the facts from this part are kept anyway
+            logger.error(f"Failed to write the diary entry for {day or 'the old messages'}: the answer was empty")
+            continue
         if entry:
             entry['text'] = text
         elif day:
@@ -332,14 +344,17 @@ def _diary_text(diary: List[Dict[str, Any]]) -> str:
     return '\n'.join(f"{entry_dates(entry)}: {entry['text']}" for entry in diary)
 
 
-def _past(text: str, today: datetime.date) -> bool:
+def _past(fact: Dict[str, str], today: datetime.date) -> bool:
     dates = []
-    for month, day, year in re.findall(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', text):
+    for month, day, year in re.findall(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text']):
         try:
             dates.append(datetime.datetime.strptime(f'{month} {day} {year}', '%B %d %Y').date())
         except ValueError:
             # Some other word before a number, like 'Lesson 30, 2026'
             continue
+    # The model leaves a 'tomorrow' in now and then, it counts from the day the fact was heard
+    if re.search(r'\b(today|tonight|tomorrow)\b', fact['text'], re.I):
+        dates.append(datetime.date.fromisoformat(fact['date']) + datetime.timedelta(days=1))
     return bool(dates) and max(dates) < today
 
 
@@ -381,12 +396,13 @@ def merge_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
         date = max(facts[number - 1]['date'] for number in numbers)
         # It copies the numbers into the sentence now and then
         text = re.sub(r'\s*\(\d{1,2}(?:,\s*\d{1,2})*\)', '', item['fact'].strip())
+        logger.info(f'Merged facts {numbers}: {text}')
         kept[numbers[0] - 1] = {'text': text, 'date': date}
         for number in numbers[1:]:
             kept[number - 1] = None
     for number in answer['dropped']:
         # Only a plan that's over can go, it picks names and allergies too sometimes
-        past = 1 <= number <= len(facts) and _past(facts[number - 1]['text'], today)
+        past = 1 <= number <= len(facts) and _past(facts[number - 1], today)
         if past and number not in used and kept[number - 1]:
             logger.info(f"Dropped fact: {facts[number - 1]['text']}")
             kept[number - 1] = None
@@ -396,7 +412,7 @@ def merge_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
         facts = _drop_least(chat, facts, limit)
     # Still too long, so plans that are over go first, then the facts heard about longest ago
     while facts and tokens(_facts_text(facts)) > limit:
-        oldest = min(facts, key=lambda fact: (not _past(fact['text'], today), fact['date']))
+        oldest = min(facts, key=lambda fact: (not _past(fact, today), fact['date']))
         logger.info(f"Dropped fact: {oldest['text']}")
         facts.remove(oldest)
     return facts
