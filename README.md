@@ -4,6 +4,8 @@
 
 **An offline AI waifu you talk to out loud**
 
+[![Release](https://img.shields.io/github/v/release/vancoder1/AsukaAI)](https://github.com/vancoder1/AsukaAI/releases/latest)
+[![Stars](https://img.shields.io/github/stars/vancoder1/AsukaAI?style=flat)](https://github.com/vancoder1/AsukaAI/stargazers)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![Windows, Linux, macOS](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555)
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue)
@@ -25,6 +27,18 @@ AI: I do not adhere to the classification of an AI; I am simply me.
 YOU: I am going to bed, good night.
 AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncertainty.
 ```
+
+## ⚡ Quick start
+
+Install [Ollama](https://ollama.com/download) and [Git](https://git-scm.com/downloads), then:
+
+```sh
+git clone https://github.com/vancoder1/AsukaAI.git
+cd AsukaAI
+./install.sh    # .\install.bat on Windows
+```
+
+The installer sets up everything else, downloads her models and asks whether to start her. The details are in [Installation](#-installation).
 
 ## 🌟 Features
 
@@ -303,11 +317,13 @@ Your chat history is converted on the first start, and the original stays next t
 
 ## 🤝 Contributing
 
-Bug reports, ideas and pull requests are welcome. Open an issue, or send a pull request against the `develop` branch.
+Bug reports, ideas and pull requests are welcome. Open an issue, ask in [Discussions](https://github.com/vancoder1/AsukaAI/discussions), or send a pull request against `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has how to set it up for working on it.
 
 - **Logs**: The window only shows warnings and errors. `logs/` has everything, a file a day, with the file and line each message came from. `--verbose` shows the full log in the window too, between the chat lines.
 - **Timings**: Every reply logs how long it took after you stopped talking, split into the turn detection and the model's first token.
 - **Testing**: `--session test` keeps a test chat out of her real memory, and `--text --mute` doesn't need a microphone or speakers.
+
+If you like her, a ⭐ on the repo helps other people find her.
 
 ## 📜 License
 
@@ -323,4 +339,4 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 
 ## 📬 Contact
 
-For questions or feedback, open an issue on this repository or write to `ivanzaporozhets25@gmail.com`.
+For questions or feedback, ask in [Discussions](https://github.com/vancoder1/AsukaAI/discussions), open an issue or write to `ivanzaporozhets25@gmail.com`.
