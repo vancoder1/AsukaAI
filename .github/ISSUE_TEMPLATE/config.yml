@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or help with the setup
+    url: https://github.com/vancoder1/AsukaAI/discussions
+    about: Ask in Discussions

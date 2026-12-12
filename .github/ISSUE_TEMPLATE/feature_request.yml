@@ -1,0 +1,11 @@
+name: Idea
+description: Something she should do or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: What you'd like and why it would help.
+    validations:
+      required: true
