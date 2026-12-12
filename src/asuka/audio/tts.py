@@ -6,7 +6,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Union
 
 import numpy as np
 import sounddevice as sd
-from moonshine_voice import MoonshineError, TextToSpeech
+from moonshine_voice import MoonshineError, TextToSpeech, download_tts_assets
 
 from asuka import console
 from asuka.audio import devices
@@ -110,14 +110,25 @@ class TTS:
         self.player = self._initialize_player()
 
     def _initialize_engine(self) -> TextToSpeech:
+        self._download_voice()
+        try:
+            return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
+        except MoonshineError as e:
+            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
+            raise console.Failure(f'Failed to load TTS voice {self.voice}',
+                                  'Check tts.voice and tts.language in config/config.toml')
+        except OSError as e:
+            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
+            raise console.Failure(f'Failed to load TTS voice {self.voice}')
+
+    def _download_voice(self) -> None:
         try:
             with console.bar(f'TTS voice {self.voice}', sized=False) as update:
-                return (TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed})
-                        .on_progress(lambda done, _: update(done, 1)).load())
+                download_tts_assets(self.language, voice=self.voice, on_progress=lambda done, _: update(done, 1))
         except OSError as e:
             logger.error(f'Failed to download TTS voice {self.voice}: {e}')
             raise console.Failure(f'Failed to download TTS voice {self.voice}', console.ONLINE_HINT)
-        except MoonshineError as e:
+        except (MoonshineError, ValueError) as e:
             logger.error(f'Failed to load TTS voice {self.voice}: {e}')
             raise console.Failure(f'Failed to load TTS voice {self.voice}',
                                   'Check tts.voice and tts.language in config/config.toml')

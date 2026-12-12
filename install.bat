@@ -65,6 +65,7 @@ echo Installation complete! Run start.bat to launch
 :: Nothing gets typed when a script runs this, so it goes on to the pause
 set "START="
 set /p START=Start Asuka now? [Y/N] 
+if /i "%START%"=="yes" set "START=y"
 if /i "%START%"=="y" "%~dp0start.bat"
 
 :end

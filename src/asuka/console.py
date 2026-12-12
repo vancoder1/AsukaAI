@@ -25,16 +25,7 @@ THEME = Theme({
     'warn': 'yellow',
     'err': 'bold red',
 })
-
-# Piped output on Windows would otherwise be cp1252, which has no ✓ or ✗
-if not sys.stdout.isatty():
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-
 ONLINE_HINT = "Check that you're online, it only has to download once"
-
-# Lets a pipe get each line whole instead of cut at 80 characters
-window = Console(theme=THEME, highlight=False, soft_wrap=not sys.stdout.isatty())
-verbose = False
 METER = '▁▂▃▄▅▆▇█'
 # The meter goes from silence at -60 dB to full at -10 dB
 METER_FLOOR = -60
@@ -43,6 +34,14 @@ METER_RANGE = 50
 METER_FALL = 0.9
 # Seconds a download has to take before it gets a bar, Moonshine reports progress even for files it already has
 BAR_DELAY = 0.5
+
+# Piped output on Windows would otherwise be cp1252, which has no ✓ or ✗
+if not sys.stdout.isatty():
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+# Lets a pipe get each line whole instead of cut at 80 characters
+window = Console(theme=THEME, highlight=False, soft_wrap=not sys.stdout.isatty())
+verbose = False
 
 
 class Failure(RuntimeError):
@@ -98,6 +97,8 @@ class _View:
         self.step_text = ''
         self.step_started = 0.0
         self.reply: Optional[str] = None
+        # Piped, 'Asuka: ' waits for her first word, so a reply that fails before it leaves no empty line
+        self.reply_printed = False
         self.listening = False
         self.spinner = Spinner('dots', style='asuka')
 
@@ -202,11 +203,10 @@ def ask() -> str:
 def reply_started() -> None:
     with _lock:
         _view.reply = ''
+        _view.reply_printed = False
         status.thinking = True
     if window.is_terminal:
         _redraw()
-    else:
-        window.print('Asuka: ', end='')
 
 
 def reply_token(text: str) -> None:
@@ -215,6 +215,9 @@ def reply_token(text: str) -> None:
         status.thinking = False
         status.speaking = True
     if not window.is_terminal:
+        if not _view.reply_printed:
+            _view.reply_printed = True
+            window.print('Asuka: ', end='')
         window.print(text, end='', markup=False, soft_wrap=True)
 
 
@@ -223,9 +226,14 @@ def reply_done(said: str, interrupted: bool) -> None:
         _view.reply = None
         status.thinking = status.speaking = False
     if not window.is_terminal:
-        window.print(' (interrupted)' if interrupted else '')
+        if _view.reply_printed:
+            window.print(' (interrupted)' if interrupted else '')
+        elif interrupted:
+            window.print('Asuka: (interrupted)')
         return
     _redraw()
+    if not said and not interrupted:
+        return
     line = Text.assemble(('Asuka: ', 'asuka'), said)
     if interrupted:
         line.append(' (interrupted)' if said else '(interrupted)', 'dim')
@@ -260,15 +268,16 @@ def bar(name: str, sized: bool = True) -> Iterator[Callable[[float, float], None
                 window.print(f'Downloading {name}...', markup=False)
                 return
             with _lock:
-                shown.append(_bars.add_task(name, total=total, size=''))
+                # No total gives a bar that moves back and forth
+                shown.append(_bars.add_task(name, total=total or None, size=''))
             _redraw()
         if shown[0] is None:
             return
         size = ''
         if sized:
-            unit, suffix = pick_unit_and_suffix(int(total), ['bytes', 'kB', 'MB', 'GB'], 1000)
-            size = f'{done / unit:.1f}/{total / unit:.1f} {suffix}'
-        _bars.update(shown[0], completed=done, total=total, size=size)
+            unit, suffix = pick_unit_and_suffix(int(total or done), ['bytes', 'kB', 'MB', 'GB'], 1000)
+            size = f'{done / unit:.1f}/{total / unit:.1f} {suffix}' if total else f'{done / unit:.1f} {suffix}'
+        _bars.update(shown[0], completed=done, total=total or None, size=size)
 
     try:
         yield update

@@ -61,7 +61,9 @@ uv run --locked asuka --download || echo "[WARNING] Some downloads didn't finish
 
 echo "Installation complete! Run ./start.sh to launch"
 
-# read fails when a script runs this without input, so it just ends
-printf "Start Asuka now? [Y/N] "
-read -r answer && case "$answer" in [Yy]*) exec ./start.sh ;; esac
-echo
+# Only asked when someone is there to answer, not when another script runs this
+if [ -t 0 ]; then
+    printf "Start Asuka now? [Y/N] "
+    read -r answer && case "$answer" in [Yy] | [Yy][Ee][Ss]) exec ./start.sh ;; esac
+    echo
+fi

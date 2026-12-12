@@ -59,8 +59,11 @@ def _names(found: List[Dict[str, Any]]) -> List[str]:
 def _missing(name: Union[str, int], kind: str) -> console.Failure:
     logger.error(f"Failed to find the {WORDS[kind]} '{name}' set in {SETTINGS[kind]}")
     choices = '\n'.join(f'  {device}' for device in _names(_devices(kind))) or '  none at all'
-    return console.Failure(f"Failed to find the {WORDS[kind]} '{name}'",
-                           f'These are the ones there are, put one of them in {SETTINGS[kind]}:\n{choices}')
+    hint = f'These are the ones there are, put one of them in {SETTINGS[kind]}:\n{choices}'
+    # "1" in quotes is a name to TOML, the number from --devices goes in without them
+    if isinstance(name, str) and name.isdigit():
+        hint = f'For the number from --devices, write it without quotes: {SETTINGS[kind].split(".")[1]} = {name}'
+    return console.Failure(f"Failed to find the {WORDS[kind]} '{name}'", hint)
 
 
 def find(name: Union[str, int], kind: str) -> Optional[int]:
@@ -99,5 +102,5 @@ def show() -> None:
     console.window.print()
     console.window.print(_table('Speakers', 'output'))
     console.window.print()
-    console.window.print('Put a name, or part of one, in config/config.toml:\n'
+    console.window.print('Put a name, part of one, or the number without quotes in config/config.toml:\n'
                          '  microphone under [stt], speakers under [tts]', style='dim', markup=False)

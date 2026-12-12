@@ -84,21 +84,28 @@ class STT(TranscriptEventListener):
 
     def _initialize_transcriber(self) -> Transcriber:
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
+            model_path, model_arch = self._download_model()
             try:
-                with console.bar(f'STT model {self.model}', sized=False) as update:
-                    model_path, model_arch = get_model_for_language(
-                        self.language, string_to_model_arch(self.model), on_progress=lambda done, _: update(done, 1))
                 # A shorter window than the default 0.5s starts lines sooner
                 return Transcriber(model_path, model_arch,
                                    options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
-            except OSError as e:
-                logger.error(f'Failed to download STT model {self.model}: {e}')
-                raise console.Failure(f'Failed to download STT model {self.model}', console.ONLINE_HINT)
-            # ValueError is a model name it doesn't know
-            except (MoonshineError, ValueError) as e:
+            except (MoonshineError, OSError) as e:
                 logger.error(f'Failed to load STT model {self.model}: {e}')
-                raise console.Failure(f'Failed to load STT model {self.model}',
-                                      'stt.model has to be medium-streaming, small-streaming or tiny-streaming')
+                raise console.Failure(f'Failed to load STT model {self.model}')
+
+    def _download_model(self) -> Tuple[str, Any]:
+        try:
+            with console.bar(f'STT model {self.model}', sized=False) as update:
+                return get_model_for_language(self.language, string_to_model_arch(self.model),
+                                              on_progress=lambda done, _: update(done, 1))
+        except OSError as e:
+            logger.error(f'Failed to download STT model {self.model}: {e}')
+            raise console.Failure(f'Failed to download STT model {self.model}', console.ONLINE_HINT)
+        # ValueError is a model name it doesn't know
+        except (MoonshineError, ValueError) as e:
+            logger.error(f'Failed to load STT model {self.model}: {e}')
+            raise console.Failure(f'Failed to load STT model {self.model}',
+                                  'stt.model has to be medium-streaming, small-streaming or tiny-streaming')
 
     def _initialize_stream(self) -> Any:
         stream = self.transcriber.create_stream()

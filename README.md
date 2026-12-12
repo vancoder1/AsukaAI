@@ -184,7 +184,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | Setting | Default | What it does |
 |---|---|---|
 | `stt.language` | `"en"` | The language you speak. Her voices and the default personality are English only |
-| `stt.microphone` | `""` | The microphone, a name or part of one as `--devices` lists it. Empty is the system default |
+| `stt.microphone` | `""` | The microphone, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `stt.model` | `"medium-streaming"` | Speech recognition model: `medium-streaming`, `small-streaming` or `tiny-streaming`. Smaller ones are faster and make more mistakes |
 | `stt.vad_threshold` | `0.5` | How sure it has to be that someone is talking, from 0 to 1 |
 | `stt.vad_window` | `0.25` | Seconds of audio the voice detection looks at, shorter reacts quicker |
@@ -193,7 +193,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
 | `tts.voice` | `"kokoro_af_heart"` | Her voice |
 | `tts.speed` | `1.0` | How fast she talks |
-| `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it. Empty is the system default |
+| `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
@@ -219,6 +219,8 @@ microphone = "Headset Microphone"
 [tts]
 speakers = "Headphones"
 ```
+
+The number in the `#` column works too, without quotes: `microphone = 1`. It can change when you plug devices in or out, a name doesn't.
 
 If the name fits more than one device, or none, she says so on start and lists the ones there are.
 

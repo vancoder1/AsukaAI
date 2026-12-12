@@ -15,7 +15,6 @@ CHUNK = 1024 * 1024
 def fetch(url: str, path: str, name: str) -> None:
     if os.path.exists(path):
         return
-    logger.info(f'Downloading {name}...')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
         with (urllib.request.urlopen(url, timeout=TIMEOUT) as response,
@@ -34,3 +33,4 @@ def fetch(url: str, path: str, name: str) -> None:
         logger.error(f'Failed to download {name}: {e}')
         raise console.Failure(f'Failed to download {name}', console.ONLINE_HINT)
     os.replace(f'{path}.part', path)
+    logger.info(f'Downloaded {name}')

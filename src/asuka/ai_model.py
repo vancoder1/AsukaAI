@@ -44,13 +44,19 @@ INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuk
 def _pull_model(client: ollama.Client, model_name: str) -> None:
     layers = {}
     shown = ''
+    logged = -1
     try:
         with console.bar(model_name) as update:
             for progress in client.pull(model_name, stream=True):
                 if progress.digest and progress.total:
                     layers[progress.digest] = (progress.completed or 0, progress.total)
-                    update(sum(done for done, _ in layers.values()), sum(total for _, total in layers.values()))
-                # The layers go on the bar, the steps around them in the log
+                    done = sum(done for done, _ in layers.values())
+                    total = sum(total for _, total in layers.values())
+                    update(done, total)
+                    # In steps of 10%, so the log shows how far a stuck pull got without thousands of lines
+                    if done * 10 // total > logged:
+                        logged = done * 10 // total
+                        logger.info(f'Pulling {model_name}: {logged * 10}%')
                 elif progress.status != shown:
                     shown = progress.status
                     logger.info(f'Pulling {model_name}: {shown}')

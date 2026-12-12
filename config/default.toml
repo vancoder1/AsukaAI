@@ -3,7 +3,7 @@
 
 [stt]
 language = "en"
-# A name or part of one as --devices lists it, empty for the system default
+# A name or part of one as --devices lists it, or its number without quotes, empty for the system default
 microphone = ""
 # medium-streaming, small-streaming or tiny-streaming, the smaller ones are quicker on slow machines
 model = "medium-streaming"
@@ -22,7 +22,7 @@ language = "en_us"
 # Kokoro or Piper voice, the language above has to match it
 voice = "kokoro_af_heart"
 speed = 1.0
-# A name or part of one as --devices lists it, empty for the system default
+# A name or part of one as --devices lists it, or its number without quotes, empty for the system default
 speakers = ""
 
 [llama]

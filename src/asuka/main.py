@@ -64,7 +64,9 @@ class ConversationManager:
         if self.stt:
             self.stt.start()
             logger.info('Listening, just start talking')
-            console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
+            # With --verbose the log line above is already in the window
+            if not console.verbose:
+                console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
             console.listen()
         else:
             console.window.print('Type to her and press Enter, exit to quit', style='asuka')
