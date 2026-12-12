@@ -30,7 +30,7 @@ AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncerta
 
 ## ⚡ Quick start
 
-Install [Ollama](https://ollama.com/download), then:
+Install [Ollama](https://ollama.com/download) and [Git](https://git-scm.com/downloads), then:
 
 ```sh
 git clone https://github.com/vancoder1/AsukaAI.git
@@ -319,11 +319,11 @@ Your chat history is converted on the first start, and the original stays next t
 
 Bug reports, ideas and pull requests are welcome. Open an issue, ask in [Discussions](https://github.com/vancoder1/AsukaAI/discussions), or send a pull request against `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has how to set it up for working on it.
 
-If you like her, a ⭐ on the repo helps other people find her.
-
 - **Logs**: The window only shows warnings and errors. `logs/` has everything, a file a day, with the file and line each message came from. `--verbose` shows the full log in the window too, between the chat lines.
 - **Timings**: Every reply logs how long it took after you stopped talking, split into the turn detection and the model's first token.
 - **Testing**: `--session test` keeps a test chat out of her real memory, and `--text --mute` doesn't need a microphone or speakers.
+
+If you like her, a ⭐ on the repo helps other people find her.
 
 ## 📜 License
 
