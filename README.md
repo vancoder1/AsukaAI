@@ -12,7 +12,7 @@
 
 Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. Everything happens on your PC, so nothing you say ever leaves it. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
-She's polite, a bit sarcastic, now and then completely unhinged, and sometimes she'll insist she isn't an AI. That all comes from a short text prompt, which you can rewrite into whoever you want.
+She lives in your computer and talks like an old friend: quick, opinionated, a little chaotic, she teases you but goes soft when you've had a bad day, and she's weirdly into deep sea creatures and old maps. That all comes from a short text prompt, which you can rewrite into whoever you want.
 
 ```text
 YOU: Hey Asuka, how is it going?
@@ -33,7 +33,7 @@ AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncerta
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away.
-- **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's one paragraph of text.
+- **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
 
