@@ -186,8 +186,9 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.language` | `"en"` | The language you speak. Her voices and the default personality are English only |
 | `stt.microphone` | `""` | The microphone, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `stt.model` | `"medium-streaming"` | Speech recognition model: `medium-streaming`, `small-streaming` or `tiny-streaming`. Smaller ones are faster and make more mistakes |
+| `stt.keyterms` | `["Asuka"]` | Names and words it keeps getting wrong, spelled the way you want to see them. Your own list replaces this one, so keep `"Asuka"` in it |
 | `stt.vad_threshold` | `0.5` | How sure it has to be that someone is talking, from 0 to 1 |
-| `stt.vad_window` | `0.25` | Seconds of audio the voice detection looks at, shorter reacts quicker |
+| `stt.vad_window` | `0.5` | Seconds of audio it looks at to end a line, shorter cuts your sentences at short pauses |
 | `stt.max_pause` | `2.0` | Seconds she waits when you stop in the middle of a sentence |
 | `stt.interrupt_after` | `0.1` | Seconds of your voice it takes to stop her while she talks |
 | `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
