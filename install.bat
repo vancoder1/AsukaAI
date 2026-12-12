@@ -54,7 +54,18 @@ ollama --version >nul 2>&1 || (
     echo Download from: https://ollama.com/download
 )
 
+:: Download the models so the first start doesn't have to
+echo Downloading models...
+uv run --locked asuka --download || (
+    echo [WARNING] Some downloads didn't finish, the first start will try again
+)
+
 echo Installation complete! Run start.bat to launch
+
+:: Nothing gets typed when a script runs this, so it goes on to the pause
+set "START="
+set /p START=Start Asuka now? [Y/N] 
+if /i "%START%"=="y" "%~dp0start.bat"
 
 :end
 pause

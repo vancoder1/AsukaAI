@@ -55,4 +55,13 @@ command -v ollama >/dev/null 2>&1 || {
     echo "Download from: https://ollama.com/download"
 }
 
+# Download the models so the first start doesn't have to
+echo "Downloading models..."
+uv run --locked asuka --download || echo "[WARNING] Some downloads didn't finish, the first start will try again"
+
 echo "Installation complete! Run ./start.sh to launch"
+
+# read fails when a script runs this without input, so it just ends
+printf "Start Asuka now? [Y/N] "
+read -r answer && case "$answer" in [Yy]*) exec ./start.sh ;; esac
+echo

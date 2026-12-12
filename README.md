@@ -73,7 +73,7 @@ flowchart LR
 
 ### Before you start
 
-1. **Ollama**: Install it from [ollama.com](https://ollama.com/download) and leave it running. On Windows and macOS it sits in the tray after the install. You don't have to download a model, Asuka pulls hers on the first start.
+1. **Ollama**: Install it from [ollama.com](https://ollama.com/download). You don't have to download a model, the installer pulls hers. If Ollama isn't running when she starts, she starts it herself.
 2. **Git**: To download the project and to update it later, from [git-scm.com](https://git-scm.com/downloads).
 3. **PortAudio** (Linux only): For the microphone and speakers.
     ```sh
@@ -98,14 +98,14 @@ You don't need Python. The installer gets one by itself and doesn't change any P
 
     It installs [uv](https://docs.astral.sh/uv/) if you don't have it. uv uses a Python 3.12 you already have or downloads its own into your user folder, and puts everything else into a `.venv` folder inside the project. Running it again is safe.
 
-3. **Start her once** (see below) while you're online. The first start downloads about 7 GB:
+    Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
     - **Kokoro** voice, about 100 MB
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
 
-    After that she starts in a few seconds and works offline.
+    If a download doesn't finish, the first start tries again. At the end it asks whether to start her right away. After that she starts in a few seconds and works offline.
 
 ## 📖 Usage
 
@@ -116,6 +116,28 @@ You don't need Python. The installer gets one by itself and doesn't change any P
 - **Any system**: `uv run asuka` from the project folder.
 
 Wait for `Listening, just start talking` and say something.
+
+```text
+Asuka  gemma4:e4b · session asuka_session
+✓ Voice detection
+✓ Smart Turn
+✓ Speech recognition, medium-streaming
+✓ Voice, kokoro_af_heart  1.4s
+✓ gemma4:e4b  6.2s
+Listening, just start talking. Ctrl+C to quit
+
+You: hey Asuka, what are you up to today
+Asuka: Counting the stars backwards, as one does on a Thursday.
+● listening  ▁▂▃
+```
+
+The last line shows what she's doing right now:
+
+- **● listening** with a level meter. If the meter doesn't move when you talk, she's listening to the wrong microphone, see [Microphone and speakers](#microphone-and-speakers).
+- **● hearing you** with your words as she writes them down.
+- **● go on…** when it sounds like you aren't done yet. She waits up to `stt.max_pause` seconds for more.
+- **thinking…** until her first word, then **● speaking**.
+- **remembering…** while she sorts her memory in a quiet moment.
 
 ### Talking to her
 
@@ -139,6 +161,9 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--text` | Type to her instead of talking, the microphone isn't used |
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
+| `--devices` | List the microphones and speakers and exit |
+| `--download` | Download everything she needs and exit, the installer runs this |
+| `--verbose` | Show the full log in the window, not only warnings and errors |
 
 They work the same with `start.bat`, `start.sh` and `uv run asuka`, and can be combined. `--text --mute --session test` is a quick chat that won't end up in her real memory.
 
@@ -159,6 +184,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | Setting | Default | What it does |
 |---|---|---|
 | `stt.language` | `"en"` | The language you speak. Her voices and the default personality are English only |
+| `stt.microphone` | `""` | The microphone, a name or part of one as `--devices` lists it. Empty is the system default |
 | `stt.model` | `"medium-streaming"` | Speech recognition model: `medium-streaming`, `small-streaming` or `tiny-streaming`. Smaller ones are faster and make more mistakes |
 | `stt.vad_threshold` | `0.5` | How sure it has to be that someone is talking, from 0 to 1 |
 | `stt.vad_window` | `0.25` | Seconds of audio the voice detection looks at, shorter reacts quicker |
@@ -167,6 +193,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
 | `tts.voice` | `"kokoro_af_heart"` | Her voice |
 | `tts.speed` | `1.0` | How fast she talks |
+| `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
@@ -175,6 +202,25 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she merges facts and lets go of the ones that matter least |
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
+
+### Microphone and speakers
+
+She uses the system's default devices. To pick others, list them first:
+
+- **Windows**: `.\start.bat --devices`
+- **Linux and macOS**: `./start.sh --devices`
+
+Then put a name, or part of one, into your `config/config.toml`:
+
+```toml
+[stt]
+microphone = "Headset Microphone"
+
+[tts]
+speakers = "Headphones"
+```
+
+If the name fits more than one device, or none, she says so on start and lists the ones there are.
 
 ### Her voice
 
@@ -214,15 +260,16 @@ A `\` at the end of a line joins it with the next one. Keep the replies short, s
 
 ## 🩺 Troubleshooting
 
-- **`Failed to connect to Ollama`**: Ollama isn't running. Start the Ollama app, or `ollama serve` on Linux, then start Asuka again. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address.
+- **`Failed to connect to Ollama`**: She starts Ollama herself when it's installed on this computer. If that fails too, start the Ollama app, or `ollama serve` on Linux, then start Asuka again. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address, she won't try to start that one.
 - **`Failed to open the microphone`**: No microphone was found or access to it is blocked. On Windows, allow desktop apps under *Settings > Privacy & security > Microphone*. On macOS, allow your terminal app under *System Settings > Privacy & Security > Microphone*. `--text` works without one.
+- **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers).
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.
 - **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
 - **PortAudio not found** (Linux): The installer warns about it, and starting stops with `PortAudio library not found`. Install PortAudio, see [Before you start](#before-you-start). Text mode with `--mute` works without it.
 - **`[ERROR] Update failed`**: One of the project's own files was changed. `git status` shows which. Move your changes into `config/config.toml`, undo them with `git checkout -- <file>`, then update again.
-- **Something else**: Look at the last lines in the window, most errors are also in the newest file in `logs/`. If you open an issue with it, check it for anything private first.
+- **Something else**: Every error ends with `Full log:` and the path of today's log file, which has everything that happened. Starting with `--verbose` shows the same in the window. If you open an issue with it, check it for anything private first.
 
 ## 🔄 Updating
 
@@ -255,6 +302,10 @@ Your chat history is converted on the first start, and the original stays next t
 ## 🤝 Contributing
 
 Bug reports, ideas and pull requests are welcome. Open an issue, or send a pull request against the `develop` branch.
+
+- **Logs**: The window only shows warnings and errors. `logs/` has everything, a file a day, with the file and line each message came from. `--verbose` shows the full log in the window too, between the chat lines.
+- **Timings**: Every reply logs how long it took after you stopped talking, split into the turn detection and the model's first token.
+- **Testing**: `--session test` keeps a test chat out of her real memory, and `--text --mute` doesn't need a microphone or speakers.
 
 ## 📜 License
 
