@@ -38,6 +38,7 @@ class STT(TranscriptEventListener):
     def __init__(self,
                  on_turn: Callable[[str, float, float], None],
                  on_speech: Callable[[], None],
+                 on_words: Callable[[str], None],
                  language: str = LANGUAGE,
                  model: str = MODEL,
                  vad_threshold: float = VAD_THRESHOLD,
@@ -47,6 +48,7 @@ class STT(TranscriptEventListener):
                  microphone: Union[str, int] = MICROPHONE):
         self.on_turn = on_turn
         self.on_speech = on_speech
+        self.on_words = on_words
         self.language = language
         self.model = model
         self.vad_threshold = vad_threshold
@@ -226,7 +228,9 @@ class STT(TranscriptEventListener):
         # Her own echo gets written down too, only show what the voice detector heard
         if line.text.strip() and self._is_voiced(line.start_time, line.duration):
             with self._lock:
-                console.status.heard = ' '.join(self._lines + [line.text.strip()])
+                heard = ' '.join(self._lines + [line.text.strip()])
+                console.status.heard = heard
+            self.on_words(heard)
 
     def _is_voiced(self, start: float, duration: float) -> bool:
         start, end = start * SAMPLE_RATE, (start + duration) * SAMPLE_RATE
@@ -256,6 +260,8 @@ class STT(TranscriptEventListener):
             self._timer = threading.Timer(self.max_pause, self._complete)
             self._timer.start()
             console.status.waiting = True
+            heard = ' '.join(self._lines)
+        self.on_words(heard)
 
     def _complete(self) -> None:
         with self._lock:

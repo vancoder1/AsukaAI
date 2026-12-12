@@ -122,6 +122,7 @@ class AIModel:
         self.client = self._initialize_client()
         self.upkeep_client = ollama.Client()
         self.ping_client = ollama.Client()
+        self.prefill_client = ollama.Client()
         self.history = memory.load(self.history_path)
         logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
@@ -131,6 +132,9 @@ class AIModel:
         self._timer: Optional[threading.Timer] = None
         self._upkeep_thread: Optional[threading.Thread] = None
         self._closed = threading.Event()
+        # What was said so far that Ollama hasn't read yet, None when it's up to date
+        self._unread: Optional[str] = None
+        self._prefill_thread: Optional[threading.Thread] = None
         # What a reply that waits for the memory work is going to say, None when nothing waits
         self._waiting: Optional[str] = None
         if self._over_hard_limit():
@@ -202,6 +206,40 @@ class AIModel:
         if self._over_hard_limit():
             return
         self._interrupt_upkeep()
+
+    def prefill(self, input_text: str) -> None:
+        with self._lock:
+            self._unread = input_text
+            if self._prefill_thread:
+                return
+            self._prefill_thread = threading.Thread(target=self._prefill, daemon=True)
+            self._prefill_thread.start()
+
+    def _prefill(self) -> None:
+        while True:
+            with self._lock:
+                input_text, self._unread = self._unread, None
+                if input_text is None or self._closed.is_set():
+                    self._prefill_thread = None
+                    return
+            # Memory work has to make room first, Ollama would cut the prompt
+            if self._over_hard_limit(input_text):
+                continue
+            # It would wait behind the memory work in Ollama
+            self._interrupt_upkeep()
+            try:
+                # The reply then only has to read the last few words
+                self._chat(self._messages_for(input_text), client=self.prefill_client, num_predict=1)
+            except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
+                if not self._closed.is_set():
+                    logger.error(f'Failed to read ahead what was said: {e}')
+
+    def _finish_prefill(self) -> None:
+        with self._lock:
+            self._unread = None
+            thread = self._prefill_thread
+        # A reply sent next to it could land in another cache slot and read it all again
+        self._wait_for(thread)
 
     def _interrupt_upkeep(self) -> None:
         with self._lock:
@@ -344,6 +382,7 @@ class AIModel:
             self._waiting = None
         else:
             self.heard()
+        self._finish_prefill()
         # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
         response = self._chat(self._messages_for(input_text, self._asked_at), stream=True)
@@ -386,6 +425,8 @@ class AIModel:
         # A ping after the unload would load the model again, and a slow one would hold up quitting
         self.ping_client.close()
         self._wait_for(self.pinger)
+        self.prefill_client.close()
+        self._wait_for(self._prefill_thread)
         try:
             self.client.generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:

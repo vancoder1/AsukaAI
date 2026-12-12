@@ -54,7 +54,7 @@ class ConversationManager:
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
             raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
-        return stt.STT(self._on_turn, self._on_speech)
+        return stt.STT(self._on_turn, self._on_speech, self._on_words)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
@@ -117,6 +117,11 @@ class ConversationManager:
         else:
             # Talking stops her memory work, the network call it makes can't hold up the mic
             threading.Thread(target=self.asuka_ai.heard, daemon=True).start()
+
+    # Runs on Moonshine's thread
+    def _on_words(self, text: str) -> None:
+        if not self._replying:
+            self.asuka_ai.prefill(text)
 
     def _printed(self, tokens: Iterable[str]) -> Generator[str, None, None]:
         for token in tokens:
