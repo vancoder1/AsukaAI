@@ -35,6 +35,8 @@ QUIET_CHUNKS = 6
 RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
 # Smart Turn's own cut-off for a finished turn
 COMPLETE = 0.5
+# Surer than that on a short pause, people stop that long in the middle of a sentence
+SURE = 0.9
 # Strong enough for her name, at 16 every word comes out as a keyterm
 KEYTERM_BOOST = 4
 # Below ours so a short word over her voice still starts a line, ours decides what counts
@@ -104,7 +106,6 @@ class STT(TranscriptEventListener):
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
             model_path, model_arch = self._download_model()
             try:
-                # A shorter window than the default 0.5s starts lines sooner
                 options = {'vad_threshold': LINE_THRESHOLD, 'vad_window_duration': self.vad_window,
                            'keyterm_boost': KEYTERM_BOOST}
                 transcriber = Transcriber(model_path, model_arch, options=options)
@@ -220,7 +221,7 @@ class STT(TranscriptEventListener):
     def _end_line_early(self) -> None:
         # Empty when Moonshine already ended the line and the turn went out
         recent = list(self._recent)
-        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < COMPLETE:
+        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < SURE:
             return
         # Stopping the stream makes Moonshine finish the line right away
         self._ended_early = True
