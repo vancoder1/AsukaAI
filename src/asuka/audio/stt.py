@@ -1,3 +1,4 @@
+import collections
 import queue
 import threading
 import time
@@ -27,6 +28,10 @@ MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
             'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
+# Voice detector chunks of quiet before Smart Turn gets asked, Moonshine waits about 0.6s to end a line
+QUIET_CHUNKS = 6
+# Mic blocks are 10ms, so this holds the last 8s that Smart Turn looks at
+RECENT_BLOCKS = 800
 
 
 class STT(TranscriptEventListener):
@@ -53,7 +58,11 @@ class STT(TranscriptEventListener):
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
         self._voiced = 0
+        self._quiet = 0
         self._spoke = False
+        self._talking = False
+        self._recent = collections.deque(maxlen=RECENT_BLOCKS)
+        self._ended_early = False
         self._voiced_needed = round(interrupt_after * SAMPLE_RATE / voice_detector.CHUNK)
         self._heard = queue.Queue()
         # Where the voice detector heard someone, in samples since the Moonshine stream started
@@ -136,13 +145,16 @@ class STT(TranscriptEventListener):
         self.started_at = time.time()
 
     def restart(self) -> None:
-        # Moonshine goes over every line since the start on each update, so a long talk keeps getting slower
         with self._stream_lock:
-            self.stream.stop()
-            self.stream.start()
-            self.started_at = time.time()
-            self._voiced_spans = []
-            self._fed = 0
+            self._restart_stream()
+
+    def _restart_stream(self) -> None:
+        # Moonshine goes over every line since the start on each update, so a long talk keeps getting slower
+        self.stream.stop()
+        self.stream.start()
+        self.started_at = time.time()
+        self._voiced_spans = []
+        self._fed = 0
 
     # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
@@ -150,18 +162,25 @@ class STT(TranscriptEventListener):
         if len(audio):
             console.status.hear(float(np.sqrt(np.mean(audio ** 2))))
         voiced = False
+        paused = False
         for probability in self.voice_detector.hear(audio):
             if probability > self.vad_threshold:
                 self._voiced += 1
+                self._quiet = 0
             else:
                 self._voiced = 0
+                self._quiet += 1
                 self._spoke = False
             learning = self.echo_canceller.learning
             if not self._spoke and self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed):
                 self._spoke = True
                 self.on_speech()
             voiced = voiced or self._voiced >= (LEARNING_CHUNKS if learning else 1)
-        self._heard.put((audio, voiced))
+            self._talking = self._talking or voiced
+            if self._talking and self._quiet == QUIET_CHUNKS:
+                self._talking = False
+                paused = True
+        self._heard.put((audio, voiced, paused))
 
     def _transcribe(self) -> None:
         while not self._closed.is_set():
@@ -169,18 +188,31 @@ class STT(TranscriptEventListener):
             # Whatever piled up while Moonshine was busy goes in at once, so it's one update instead of several
             while not self._heard.empty():
                 pieces.append(self._heard.get())
-            audio = np.concatenate([piece for piece, _ in pieces])
+            audio = np.concatenate([piece for piece, _, _ in pieces])
             if not len(audio):
                 continue
+            self._recent.extend(piece for piece, _, _ in pieces)
             with self._stream_lock:
-                for piece, voiced in pieces:
+                for piece, voiced, _ in pieces:
                     if voiced:
                         self._voiced_spans.append((self._fed, self._fed + len(piece)))
                     self._fed += len(piece)
                 try:
                     self.stream.add_audio(audio, SAMPLE_RATE)
+                    if any(paused for _, _, paused in pieces):
+                        self._end_line_early()
                 except MoonshineError as e:
                     logger.error(f'Failed to transcribe: {e}')
+
+    def _end_line_early(self) -> None:
+        # Empty when Moonshine already ended the line and the turn went out
+        recent = list(self._recent)
+        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < 0.5:
+            return
+        # Stopping the stream makes Moonshine finish the line right away
+        self._ended_early = True
+        self._restart_stream()
+        self._ended_early = False
 
     def on_line_started(self, event: LineStarted) -> None:
         with self._lock:
@@ -216,7 +248,7 @@ class STT(TranscriptEventListener):
                 console.status.heard = ''
                 return
             audio = self._audio
-        if self.turn_detector.is_complete(audio) >= 0.5:
+        if self._ended_early or self.turn_detector.is_complete(audio) >= 0.5:
             self._complete()
             return
         # Sounds like they're not done yet, give them a moment to go on
@@ -234,6 +266,7 @@ class STT(TranscriptEventListener):
             speech_start, speech_end = self._speech_start, self._speech_end
             self._lines = []
             self._audio = np.zeros(0, dtype=np.float32)
+            self._recent.clear()
             console.status.heard = ''
             console.status.waiting = False
         if text:
@@ -246,7 +279,7 @@ class STT(TranscriptEventListener):
         if self.mic:
             self.mic.close()
         self._closed.set()
-        self._heard.put((np.zeros(0, dtype=np.float32), False))
+        self._heard.put((np.zeros(0, dtype=np.float32), False, False))
         if self.worker.is_alive():
             self.worker.join()
         self.stream.close()
