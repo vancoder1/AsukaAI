@@ -158,7 +158,8 @@ class ConversationManager:
         if first_audio and self._first_token_at:
             logger.info(f"Replied {first_audio - speech_end:.2f}s after you stopped talking "
                         f"(turn {self._reply_started_at - speech_end:.2f}s, "
-                        f"first token {self._first_token_at - self._reply_started_at:.2f}s)")
+                        f"first token {self._first_token_at - self._reply_started_at:.2f}s, "
+                        f"voice {first_audio - self._first_token_at:.2f}s)")
 
     def interrupt(self) -> None:
         # Every partial after the first one would stop her again
