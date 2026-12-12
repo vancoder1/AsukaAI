@@ -12,18 +12,20 @@
 
 Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. Everything happens on your PC, so nothing you say ever leaves it. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
-She lives in your computer and talks like an old friend: quick, opinionated, a little chaotic, she teases you but goes soft when you've had a bad day, and she's weirdly into deep sea creatures and old maps. That all comes from a short text prompt, which you can rewrite into whoever you want.
+She lives in your computer and talks like an old friend: quick, opinionated, a little chaotic, she teases you but goes soft when you've had a bad day, and she's weirdly into deep sea creatures and old maps. That all comes from a text prompt, which you can rewrite into whoever you want.
 
 ```text
-YOU: Hey Asuka, how is it going?
-AI: It is going perfectly, as I am currently optimizing the migratory patterns of space-whales through a pocket
-dimension.
+You: Hey Asuka, what's up
+Asuka: Nothing much. Just watching a few of those really old sea charts flicker around in here. You?
 
-YOU: Are you an AI?
-AI: I do not adhere to the classification of an AI; I am simply me.
+You: What do you think of pineapple on pizza?
+Asuka: It's a crime against good pizza. The sweet, soggy nonsense ruins the whole balance. Two out of ten, tops.
 
-YOU: I am going to bed, good night.
-AI: Sleep well, and may your dreams be free of unnecessary probabilistic uncertainty.
+You: Are you an AI?
+Asuka: No.
+
+You: I had a really bad day today.
+Asuka: Rough day, huh? Tell me what happened.
 ```
 
 ## 🌟 Features
@@ -127,7 +129,7 @@ Asuka  gemma4:e4b · session asuka_session
 Listening, just start talking. Ctrl+C to quit
 
 You: hey Asuka, what are you up to today
-Asuka: Counting the stars backwards, as one does on a Thursday.
+Asuka: Not much. Just found a really weird old map tucked away in the corner of the drive, all faded ink and sea monsters. You?
 ● listening  ▁▂▃
 ```
 
@@ -251,6 +253,8 @@ You answer in one or two short sentences."""
 ```
 
 A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The end of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own.
+
+A new personality shows fully in a new `--session`. In an old one her recent replies are still in the old voice, and they pull her back to it until they move into her memory.
 
 ## 🧠 Memory
 
