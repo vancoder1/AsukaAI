@@ -7,6 +7,8 @@ language = "en"
 microphone = ""
 # medium-streaming, small-streaming or tiny-streaming, the smaller ones are quicker on slow machines
 model = "medium-streaming"
+# Names and words it keeps getting wrong, spelled the way you want to see them
+keyterms = ["Asuka"]
 # How sure it has to be that someone is talking, from 0 to 1, raise it in a noisy room
 vad_threshold = 0.5
 # Seconds of audio the voice detection looks at, shorter reacts quicker

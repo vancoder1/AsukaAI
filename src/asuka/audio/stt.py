@@ -19,6 +19,7 @@ logger = lc.configure_logger(__name__)
 LANGUAGE = config.get('stt.language')
 MICROPHONE = config.get('stt.microphone')
 MODEL = config.get('stt.model')
+KEYTERMS = config.get('stt.keyterms')
 VAD_THRESHOLD = config.get('stt.vad_threshold')
 VAD_WINDOW = config.get('stt.vad_window')
 MAX_PAUSE = config.get('stt.max_pause')
@@ -34,6 +35,8 @@ QUIET_CHUNKS = 6
 RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
 # Smart Turn's own cut-off for a finished turn
 COMPLETE = 0.5
+# Strong enough for her name, at 16 every word comes out as a keyterm
+KEYTERM_BOOST = 4
 
 
 class STT(TranscriptEventListener):
@@ -42,6 +45,7 @@ class STT(TranscriptEventListener):
                  on_speech: Callable[[], None],
                  language: str = LANGUAGE,
                  model: str = MODEL,
+                 keyterms: List[str] = KEYTERMS,
                  vad_threshold: float = VAD_THRESHOLD,
                  vad_window: float = VAD_WINDOW,
                  max_pause: float = MAX_PAUSE,
@@ -51,6 +55,7 @@ class STT(TranscriptEventListener):
         self.on_speech = on_speech
         self.language = language
         self.model = model
+        self.keyterms = keyterms
         self.vad_threshold = vad_threshold
         self.vad_window = vad_window
         self.max_pause = max_pause
@@ -98,8 +103,11 @@ class STT(TranscriptEventListener):
             model_path, model_arch = self._download_model()
             try:
                 # A shorter window than the default 0.5s starts lines sooner
-                return Transcriber(model_path, model_arch,
-                                   options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
+                options = {'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window,
+                           'keyterm_boost': KEYTERM_BOOST}
+                transcriber = Transcriber(model_path, model_arch, options=options)
+                transcriber.set_keyterms(self.keyterms)
+                return transcriber
             except (MoonshineError, OSError) as e:
                 logger.error(f'Failed to load STT model {self.model}: {e}')
                 raise console.Failure(f'Failed to load STT model {self.model}')
