@@ -32,10 +32,12 @@ class ConversationManager:
         self._reply_started_at = 0.0
         self._first_token_at: Optional[float] = None
         self._shown = ''
+        # Ollama takes the longest, so it loads the model while the voice loads here
+        if not (text_mode and mute):
+            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
-        # Ollama goes last, a model left loaded there stays loaded after a failed start
         self.asuka_ai = self._initialize_ai_model()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
@@ -158,7 +160,8 @@ class ConversationManager:
         if first_audio and self._first_token_at:
             logger.info(f"Replied {first_audio - speech_end:.2f}s after you stopped talking "
                         f"(turn {self._reply_started_at - speech_end:.2f}s, "
-                        f"first token {self._first_token_at - self._reply_started_at:.2f}s)")
+                        f"first token {self._first_token_at - self._reply_started_at:.2f}s, "
+                        f"voice {first_audio - self._first_token_at:.2f}s)")
 
     def interrupt(self) -> None:
         # Every partial after the first one would stop her again
@@ -220,6 +223,9 @@ def main() -> None:
             logger.info('Exiting the program...')
             done = False
         sys.exit(0 if done else 1)
+    if sys.platform == 'win32':
+        from asuka.utils import power
+        power.stop_throttling()
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
