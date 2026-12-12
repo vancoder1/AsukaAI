@@ -19,6 +19,7 @@ logger = lc.configure_logger(__name__)
 LANGUAGE = config.get('stt.language')
 MICROPHONE = config.get('stt.microphone')
 MODEL = config.get('stt.model')
+KEYTERMS = config.get('stt.keyterms')
 VAD_THRESHOLD = config.get('stt.vad_threshold')
 VAD_WINDOW = config.get('stt.vad_window')
 MAX_PAUSE = config.get('stt.max_pause')
@@ -28,12 +29,18 @@ MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
             'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
-# Voice detector chunks of quiet before Smart Turn gets asked, Moonshine waits about 0.6s
+# Chunks of quiet before Smart Turn gets asked, sooner than Moonshine ends a line
 QUIET_CHUNKS = 6
 # Mic blocks are 10ms, enough of them for all that Smart Turn looks at
 RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
 # Smart Turn's own cut-off for a finished turn
 COMPLETE = 0.5
+# Surer on a short pause, people stop that long mid-sentence
+SURE = 0.9
+# Strong enough for her name, at 16 every word comes out as a keyterm
+KEYTERM_BOOST = 4
+# At most this, so a short word over her voice still starts a line
+LINE_THRESHOLD = 0.3
 
 
 class STT(TranscriptEventListener):
@@ -42,6 +49,7 @@ class STT(TranscriptEventListener):
                  on_speech: Callable[[], None],
                  language: str = LANGUAGE,
                  model: str = MODEL,
+                 keyterms: List[str] = KEYTERMS,
                  vad_threshold: float = VAD_THRESHOLD,
                  vad_window: float = VAD_WINDOW,
                  max_pause: float = MAX_PAUSE,
@@ -51,6 +59,7 @@ class STT(TranscriptEventListener):
         self.on_speech = on_speech
         self.language = language
         self.model = model
+        self.keyterms = keyterms
         self.vad_threshold = vad_threshold
         self.vad_window = vad_window
         self.max_pause = max_pause
@@ -97,12 +106,18 @@ class STT(TranscriptEventListener):
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
             model_path, model_arch = self._download_model()
             try:
-                # A shorter window than the default 0.5s starts lines sooner
-                return Transcriber(model_path, model_arch,
-                                   options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
+                options = {'vad_threshold': min(LINE_THRESHOLD, self.vad_threshold), 'vad_window_duration': self.vad_window,
+                           'keyterm_boost': KEYTERM_BOOST}
+                transcriber = Transcriber(model_path, model_arch, options=options)
             except (MoonshineError, OSError) as e:
                 logger.error(f'Failed to load STT model {self.model}: {e}')
                 raise console.Failure(f'Failed to load STT model {self.model}')
+            try:
+                transcriber.set_keyterms(self.keyterms)
+            except MoonshineError as e:
+                logger.error(f'Failed to set stt.keyterms: {e}')
+                raise console.Failure('Failed to set stt.keyterms', 'Put each word in its own quotes, without commas')
+            return transcriber
 
     def _download_model(self) -> Tuple[str, Any]:
         try:
@@ -210,7 +225,7 @@ class STT(TranscriptEventListener):
     def _end_line_early(self) -> None:
         # Empty when Moonshine already ended the line and the turn went out
         recent = list(self._recent)
-        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < COMPLETE:
+        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < SURE:
             return
         # Stopping the stream makes Moonshine finish the line right away
         self._ended_early = True
