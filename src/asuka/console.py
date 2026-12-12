@@ -168,18 +168,21 @@ def step(text: str, done: str) -> Iterator[None]:
         window.print(f'{text}...', markup=False)
         yield
         return
+    started = time.time()
+    # A step can start inside another one, like Ollama starting while the model is checked
+    outer = _view.step, _view.step_text, _view.step_started
     with _lock:
-        _view.step, _view.step_text, _view.step_started = Spinner('dots', style='asuka'), text, time.time()
+        _view.step, _view.step_text, _view.step_started = Spinner('dots', style='asuka'), text, started
     try:
         _redraw()
         yield
     finally:
         with _lock:
-            _view.step = None
+            _view.step, _view.step_text, _view.step_started = outer
         _redraw()
     if not done:
         return
-    took = time.time() - _view.step_started
+    took = time.time() - started
     line = Text.assemble(('✓ ', 'ok'), done)
     if took >= 1:
         line.append(f'  {took:.1f}s', 'dim')
