@@ -37,6 +37,8 @@ RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
 COMPLETE = 0.5
 # Strong enough for her name, at 16 every word comes out as a keyterm
 KEYTERM_BOOST = 4
+# Below ours so a short word over her voice still starts a line, ours decides what counts
+LINE_THRESHOLD = 0.3
 
 
 class STT(TranscriptEventListener):
@@ -103,7 +105,7 @@ class STT(TranscriptEventListener):
             model_path, model_arch = self._download_model()
             try:
                 # A shorter window than the default 0.5s starts lines sooner
-                options = {'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window,
+                options = {'vad_threshold': LINE_THRESHOLD, 'vad_window_duration': self.vad_window,
                            'keyterm_boost': KEYTERM_BOOST}
                 transcriber = Transcriber(model_path, model_arch, options=options)
                 transcriber.set_keyterms(self.keyterms)
