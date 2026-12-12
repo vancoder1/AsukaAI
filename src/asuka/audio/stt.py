@@ -29,17 +29,17 @@ MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
             'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
-# Voice detector chunks of quiet before Smart Turn gets asked, Moonshine waits about 0.6s
+# Chunks of quiet before Smart Turn gets asked, sooner than Moonshine ends a line
 QUIET_CHUNKS = 6
 # Mic blocks are 10ms, enough of them for all that Smart Turn looks at
 RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
 # Smart Turn's own cut-off for a finished turn
 COMPLETE = 0.5
-# Surer than that on a short pause, people stop that long in the middle of a sentence
+# Surer on a short pause, people stop that long mid-sentence
 SURE = 0.9
 # Strong enough for her name, at 16 every word comes out as a keyterm
 KEYTERM_BOOST = 4
-# Below ours so a short word over her voice still starts a line, ours decides what counts
+# At most this, so a short word over her voice still starts a line
 LINE_THRESHOLD = 0.3
 
 
@@ -106,14 +106,18 @@ class STT(TranscriptEventListener):
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
             model_path, model_arch = self._download_model()
             try:
-                options = {'vad_threshold': LINE_THRESHOLD, 'vad_window_duration': self.vad_window,
+                options = {'vad_threshold': min(LINE_THRESHOLD, self.vad_threshold), 'vad_window_duration': self.vad_window,
                            'keyterm_boost': KEYTERM_BOOST}
                 transcriber = Transcriber(model_path, model_arch, options=options)
-                transcriber.set_keyterms(self.keyterms)
-                return transcriber
             except (MoonshineError, OSError) as e:
                 logger.error(f'Failed to load STT model {self.model}: {e}')
                 raise console.Failure(f'Failed to load STT model {self.model}')
+            try:
+                transcriber.set_keyterms(self.keyterms)
+            except MoonshineError as e:
+                logger.error(f'Failed to set stt.keyterms: {e}')
+                raise console.Failure('Failed to set stt.keyterms', 'Put each word in its own quotes, without commas')
+            return transcriber
 
     def _download_model(self) -> Tuple[str, Any]:
         try:
