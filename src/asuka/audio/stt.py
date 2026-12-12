@@ -28,10 +28,12 @@ MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
             'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
-# Voice detector chunks of quiet before Smart Turn gets asked, Moonshine waits about 0.6s to end a line
+# Voice detector chunks of quiet before Smart Turn gets asked, Moonshine waits about 0.6s
 QUIET_CHUNKS = 6
-# Mic blocks are 10ms, so this holds the last 8s that Smart Turn looks at
-RECENT_BLOCKS = 800
+# Mic blocks are 10ms, enough of them for all that Smart Turn looks at
+RECENT_BLOCKS = turn_detector.WINDOW // (SAMPLE_RATE // 100)
+# Smart Turn's own cut-off for a finished turn
+COMPLETE = 0.5
 
 
 class STT(TranscriptEventListener):
@@ -176,7 +178,8 @@ class STT(TranscriptEventListener):
                 self._spoke = True
                 self.on_speech()
             voiced = voiced or self._voiced >= (LEARNING_CHUNKS if learning else 1)
-            self._talking = self._talking or voiced
+            # A blip like a click or a bit of her echo isn't worth asking Smart Turn about
+            self._talking = self._talking or self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed)
             if self._talking and self._quiet == QUIET_CHUNKS:
                 self._talking = False
                 paused = True
@@ -207,12 +210,14 @@ class STT(TranscriptEventListener):
     def _end_line_early(self) -> None:
         # Empty when Moonshine already ended the line and the turn went out
         recent = list(self._recent)
-        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < 0.5:
+        if not recent or self.turn_detector.is_complete(np.concatenate(recent)) < COMPLETE:
             return
         # Stopping the stream makes Moonshine finish the line right away
         self._ended_early = True
-        self._restart_stream()
-        self._ended_early = False
+        try:
+            self._restart_stream()
+        finally:
+            self._ended_early = False
 
     def on_line_started(self, event: LineStarted) -> None:
         with self._lock:
@@ -248,7 +253,7 @@ class STT(TranscriptEventListener):
                 console.status.heard = ''
                 return
             audio = self._audio
-        if self._ended_early or self.turn_detector.is_complete(audio) >= 0.5:
+        if self._ended_early or self.turn_detector.is_complete(audio) >= COMPLETE:
             self._complete()
             return
         # Sounds like they're not done yet, give them a moment to go on
