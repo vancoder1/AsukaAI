@@ -111,7 +111,9 @@ class TTS:
 
     def _initialize_engine(self) -> TextToSpeech:
         try:
-            return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
+            with console.bar(f'TTS voice {self.voice}', sized=False) as update:
+                return (TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed})
+                        .on_progress(lambda done, _: update(done, 1)).load())
         except OSError as e:
             logger.error(f'Failed to download TTS voice {self.voice}: {e}')
             raise console.Failure(f'Failed to download TTS voice {self.voice}', console.ONLINE_HINT)

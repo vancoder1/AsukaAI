@@ -4,11 +4,13 @@ import math
 import sys
 import threading
 import time
-from typing import Any, Iterator, List, Optional
+from typing import Any, Callable, Iterator, List, Optional
 
 from rich.console import Console, Group
+from rich.filesize import pick_unit_and_suffix
 from rich.live import Live
 from rich.logging import RichHandler
+from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 from rich.spinner import Spinner
 from rich.text import Text
 from rich.theme import Theme
@@ -39,6 +41,8 @@ METER_FLOOR = -60
 METER_RANGE = 50
 # How much of the last level each 10ms block of the mic keeps, so the meter falls smoothly
 METER_FALL = 0.9
+# Seconds a download has to take before it gets a bar, Moonshine reports progress even for files it already has
+BAR_DELAY = 0.5
 
 
 class Failure(RuntimeError):
@@ -106,6 +110,8 @@ class _View:
                 label.append(f'  {took:.0f}s', 'dim')
             self.step.update(text=label)
             parts.append(self.step)
+        if _bars.tasks:
+            parts.append(_bars)
         if self.reply:
             parts.append(self._reply_lines())
         elif self.reply is not None and not self.listening:
@@ -130,6 +136,8 @@ class _View:
 
 status = Status()
 _view = _View()
+_bars = Progress(TextColumn('  {task.description}'), BarColumn(bar_width=30, complete_style='asuka'),
+                 TaskProgressColumn(), TextColumn('{task.fields[size]}', style='dim'), TimeRemainingColumn())
 _live: Optional[Live] = None
 _lock = threading.RLock()
 
@@ -229,6 +237,43 @@ def stop() -> None:
     with _lock:
         _view.listening = False
     _redraw()
+
+
+@contextlib.contextmanager
+def bar(name: str, sized: bool = True) -> Iterator[Callable[[float, float], None]]:
+    started = time.time()
+    # The bar's task once it's shown, None when the window isn't a terminal
+    shown: List[Optional[int]] = []
+
+    def update(done: float, total: float) -> None:
+        if not shown:
+            if time.time() - started < BAR_DELAY:
+                return
+            logger.info(f'Downloading {name}...')
+            if not window.is_terminal:
+                shown.append(None)
+                window.print(f'Downloading {name}...', markup=False)
+                return
+            with _lock:
+                shown.append(_bars.add_task(name, total=total, size=''))
+            _redraw()
+        if shown[0] is None:
+            return
+        size = ''
+        if sized:
+            unit, suffix = pick_unit_and_suffix(int(total), ['bytes', 'kB', 'MB', 'GB'], 1000)
+            size = f'{done / unit:.1f}/{total / unit:.1f} {suffix}'
+        _bars.update(shown[0], completed=done, total=total, size=size)
+
+    try:
+        yield update
+    finally:
+        if shown and shown[0] is not None:
+            with _lock:
+                _bars.remove_task(shown[0])
+            _redraw()
+    if shown and shown[0] is not None:
+        window.print(Text.assemble(('✓ ', 'ok'), f'Downloaded {name}'))
 
 
 def failed(error: Exception, log_path: str) -> None:

@@ -181,6 +181,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
+    parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
     return parser.parse_args()
 
 
@@ -205,6 +206,9 @@ def main() -> None:
     if args.devices:
         _show_devices()
         return
+    if args.download:
+        from asuka import models
+        sys.exit(0 if models.download_all() else 1)
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None

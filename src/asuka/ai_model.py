@@ -12,6 +12,7 @@ from asuka import console
 from asuka import memory
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import ollama_service
 
 logger = lc.configure_logger(__name__)
 
@@ -36,7 +37,61 @@ CHUNK_TOKENS = 256
 KEEP_ALIVE = '10m'
 # Seconds between the pings that keep the model loaded while Asuka runs
 PING_GAP = 240
-OLLAMA_HINT = 'Start the Ollama app, or run ollama serve\nIf it runs on another computer, set OLLAMA_HOST to its address'
+OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
+INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
+
+
+def _pull_model(client: ollama.Client, model_name: str) -> None:
+    layers = {}
+    shown = ''
+    try:
+        with console.bar(model_name) as update:
+            for progress in client.pull(model_name, stream=True):
+                if progress.digest and progress.total:
+                    layers[progress.digest] = (progress.completed or 0, progress.total)
+                    update(sum(done for done, _ in layers.values()), sum(total for _, total in layers.values()))
+                # The layers go on the bar, the steps around them in the log
+                elif progress.status != shown:
+                    shown = progress.status
+                    logger.info(f'Pulling {model_name}: {shown}')
+    except (ollama.ResponseError, httpx.HTTPError) as ep:
+        logger.error(f'Failed to pull model {model_name}: {ep}')
+        raise console.Failure(f'Failed to pull model {model_name}',
+                              f"Check that you're online and that {model_name} is in https://ollama.com/library")
+
+
+def _find_model(client: ollama.Client, model_name: str) -> None:
+    try:
+        client.show(model_name)
+    except ollama.ResponseError as re:
+        if re.status_code != 404:
+            logger.error(f'Failed to find model {model_name}: {re.error}')
+            raise console.Failure(f'Failed to find model {model_name}',
+                                  'llama.model has to be a model from https://ollama.com/library')
+        logger.info(f'Model {model_name} not found, attempting to pull it...')
+        _pull_model(client, model_name)
+
+
+def connect(model_name: str) -> ollama.Client:
+    client = ollama.Client()
+    try:
+        _find_model(client, model_name)
+        return client
+    except (ConnectionError, httpx.HTTPError) as ce:
+        if not ollama_service.is_local():
+            logger.error(f'Failed to connect to Ollama: {ce}')
+            raise console.Failure('Failed to connect to Ollama', OLLAMA_HINT)
+        if not ollama_service.is_installed():
+            logger.error(f"Failed to connect to Ollama, it isn't installed: {ce}")
+            raise console.Failure('Failed to connect to Ollama', INSTALL_HINT)
+        logger.info(f"Ollama isn't running: {ce}")
+    ollama_service.start()
+    try:
+        _find_model(client, model_name)
+    except (ConnectionError, httpx.HTTPError) as ce:
+        logger.error(f'Failed to connect to Ollama: {ce}')
+        raise console.Failure('Failed to connect to Ollama', 'Start the Ollama app, or run ollama serve')
+    return client
 
 
 class AIModel:
@@ -82,36 +137,7 @@ class AIModel:
         self.pinger = self._initialize_pinger()
 
     def _initialize_client(self) -> ollama.Client:
-        client = ollama.Client()
-        try:
-            client.show(self.model_name)
-        except ollama.ResponseError as re:
-            if re.status_code != 404:
-                logger.error(f'Failed to find model {self.model_name}: {re.error}')
-                raise console.Failure(f'Failed to find model {self.model_name}',
-                                      'llama.model has to be a model from https://ollama.com/library')
-            logger.info(f'Model {self.model_name} not found, attempting to pull it...')
-            self._pull_model(client)
-        except (ConnectionError, httpx.HTTPError) as ce:
-            logger.error(f'Failed to connect to Ollama: {ce}')
-            raise console.Failure('Failed to connect to Ollama', OLLAMA_HINT)
-        return client
-
-    def _pull_model(self, client: ollama.Client) -> None:
-        try:
-            shown = ''
-            for progress in client.pull(self.model_name, stream=True):
-                status = progress.status
-                if progress.total:
-                    # In steps of 10%, a big model would print thousands of lines otherwise
-                    status += f' {(progress.completed or 0) * 10 // progress.total * 10}%'
-                if status != shown:
-                    shown = status
-                    logger.info(f'Pulling {self.model_name}: {status}')
-        except (ollama.ResponseError, httpx.HTTPError) as ep:
-            logger.error(f'Failed to pull model {self.model_name}: {ep}')
-            raise console.Failure(f'Failed to pull model {self.model_name}',
-                                  f"Check that you're online and that {self.model_name} is in https://ollama.com/library")
+        return connect(self.model_name)
 
     def _messages_for(self, input_text: str, time: Optional[str] = None) -> List[Dict[str, str]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')

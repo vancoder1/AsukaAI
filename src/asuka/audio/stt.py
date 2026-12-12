@@ -85,7 +85,9 @@ class STT(TranscriptEventListener):
     def _initialize_transcriber(self) -> Transcriber:
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
             try:
-                model_path, model_arch = get_model_for_language(self.language, string_to_model_arch(self.model))
+                with console.bar(f'STT model {self.model}', sized=False) as update:
+                    model_path, model_arch = get_model_for_language(
+                        self.language, string_to_model_arch(self.model), on_progress=lambda done, _: update(done, 1))
                 # A shorter window than the default 0.5s starts lines sooner
                 return Transcriber(model_path, model_arch,
                                    options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
