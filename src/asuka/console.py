@@ -1,5 +1,6 @@
 import contextlib
 import logging
+import math
 import sys
 import threading
 import time
@@ -29,8 +30,15 @@ if not sys.stdout.isatty():
 
 ONLINE_HINT = "Check that you're online, it only has to download once"
 
-window = Console(theme=THEME, highlight=False)
+# Lets a pipe get each line whole instead of cut at 80 characters
+window = Console(theme=THEME, highlight=False, soft_wrap=not sys.stdout.isatty())
 verbose = False
+METER = '▁▂▃▄▅▆▇█'
+# The meter goes from silence at -60 dB to full at -10 dB
+METER_FLOOR = -60
+METER_RANGE = 50
+# How much of the last level each 10ms block of the mic keeps, so the meter falls smoothly
+METER_FALL = 0.9
 
 
 class Failure(RuntimeError):
@@ -39,11 +47,55 @@ class Failure(RuntimeError):
         self.hint = hint
 
 
+class Status:
+    # Set from the mic, Moonshine, memory and main threads, the live view reads it on each refresh
+    def __init__(self):
+        self.level = 0.0
+        self.heard = ''
+        self.waiting = False
+        self.thinking = False
+        self.speaking = False
+        self.remembering = False
+        self.catching_up = False
+
+    def hear(self, level: float) -> None:
+        self.level = max(level, self.level * METER_FALL)
+
+    def meter(self) -> str:
+        db = 20 * math.log10(max(self.level, 1e-9))
+        filled = round((db - METER_FLOOR) / METER_RANGE * len(METER))
+        return METER[:max(0, min(filled, len(METER)))]
+
+    def line(self, spinner: Spinner) -> Any:
+        if self.catching_up:
+            return self._spinning(spinner, 'catching up on memory…')
+        if self.speaking:
+            return Text.assemble(('● ', 'asuka'), ('speaking', 'dim'))
+        if self.thinking:
+            return self._spinning(spinner, 'thinking…')
+        if self.waiting:
+            return Text.assemble(('● ', 'you'), ('go on…', 'dim'))
+        if self.heard:
+            # The end of what was said is the part that's changing
+            heard = self.heard if len(self.heard) <= 60 else f'…{self.heard[-59:]}'
+            return Text.assemble(('● ', 'you'), ('hearing you  ', 'dim'), (f'"{heard}"', 'you'))
+        if self.remembering:
+            return self._spinning(spinner, 'remembering…')
+        return Text.assemble(('● ', 'ok'), ('listening  ', 'dim'), (self.meter(), 'ok'))
+
+    def _spinning(self, spinner: Spinner, text: str) -> Spinner:
+        spinner.update(text=Text(text, 'dim'))
+        return spinner
+
+
 class _View:
     def __init__(self):
         self.step: Optional[Spinner] = None
         self.step_text = ''
         self.step_started = 0.0
+        self.reply: Optional[str] = None
+        self.listening = False
+        self.spinner = Spinner('dots', style='asuka')
 
     def parts(self) -> List[Any]:
         parts = []
@@ -54,12 +106,29 @@ class _View:
                 label.append(f'  {took:.0f}s', 'dim')
             self.step.update(text=label)
             parts.append(self.step)
+        if self.reply:
+            parts.append(self._reply_lines())
+        elif self.reply is not None and not self.listening:
+            parts.append(self.spinner)
+            self.spinner.update(text=Text.assemble(('Asuka ', 'asuka'), ('is thinking…', 'dim')))
+        if self.listening:
+            parts.append(status.line(self.spinner))
         return parts
+
+    def _reply_lines(self) -> Text:
+        reply = Text.assemble(('Asuka: ', 'asuka'), self.reply)
+        lines = reply.wrap(window, window.width)
+        # A reply taller than the window would push the status line off, the whole of it prints when it's done
+        room = max(window.height - 3, 1)
+        if len(lines) > room:
+            return Text('\n').join(lines[-room:])
+        return reply
 
     def __rich__(self) -> Group:
         return Group(*self.parts())
 
 
+status = Status()
 _view = _View()
 _live: Optional[Live] = None
 _lock = threading.RLock()
@@ -107,6 +176,59 @@ def step(text: str, done: str) -> Iterator[None]:
     if took >= 1:
         line.append(f'  {took:.1f}s', 'dim')
     window.print(line)
+
+
+def you(text: str) -> None:
+    window.print(Text.assemble(('You: ', 'you'), text))
+
+
+def ask() -> str:
+    return window.input(Text('You: ', 'you'))
+
+
+def reply_started() -> None:
+    with _lock:
+        _view.reply = ''
+        status.thinking = True
+    if window.is_terminal:
+        _redraw()
+    else:
+        window.print('Asuka: ', end='')
+
+
+def reply_token(text: str) -> None:
+    with _lock:
+        _view.reply += text
+        status.thinking = False
+        status.speaking = True
+    if not window.is_terminal:
+        window.print(text, end='', markup=False, soft_wrap=True)
+
+
+def reply_done(said: str, interrupted: bool) -> None:
+    with _lock:
+        _view.reply = None
+        status.thinking = status.speaking = False
+    if not window.is_terminal:
+        window.print(' (interrupted)' if interrupted else '')
+        return
+    _redraw()
+    line = Text.assemble(('Asuka: ', 'asuka'), said)
+    if interrupted:
+        line.append(' (interrupted)' if said else '(interrupted)', 'dim')
+    window.print(line)
+
+
+def listen() -> None:
+    with _lock:
+        _view.listening = True
+    _redraw()
+
+
+def stop() -> None:
+    with _lock:
+        _view.listening = False
+    _redraw()
 
 
 def failed(error: Exception, log_path: str) -> None:

@@ -27,6 +27,7 @@ class ConversationManager:
         self._replying = False
         self._reply_started_at = 0.0
         self._first_token_at: Optional[float] = None
+        self._shown = ''
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
@@ -59,7 +60,8 @@ class ConversationManager:
         if self.stt:
             self.stt.start()
             logger.info('Listening, just start talking')
-            console.window.print('Listening, just start talking', style='asuka')
+            console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
+            console.listen()
         else:
             console.window.print('Type to her and press Enter, exit to quit', style='asuka')
         while True:
@@ -74,7 +76,8 @@ class ConversationManager:
     def _read_typed_input(self) -> str:
         while True:
             try:
-                text = input('\nYOU: ').strip()
+                console.window.print()
+                text = console.ask().strip()
             except EOFError:
                 return 'exit'
             if text:
@@ -115,16 +118,22 @@ class ConversationManager:
                 return
             if self._first_token_at is None:
                 self._first_token_at = time.time()
-            print(token, end='', flush=True)
+            self._shown += token
+            console.reply_token(token)
             yield token
 
     def reply(self, input_text: str, speech_end: float) -> None:
         logger.info(f'YOU: {input_text}')
+        if not self.text_mode:
+            console.window.print()
+            console.you(input_text)
         self._interrupted.clear()
         self._reply_started_at = time.time()
         self._first_token_at = None
+        self._shown = ''
         self._replying = True
-        print('AI: ', end='', flush=True)
+        reply = None
+        console.reply_started()
         tokens = self.asuka_ai.stream(input_text)
         try:
             if self.tts:
@@ -136,7 +145,9 @@ class ConversationManager:
         finally:
             self._replying = False
             tokens.close()
-        print()
+            # Ctrl+C in the middle leaves no reply, what was shown so far stays on screen
+            console.reply_done(self._shown.strip() if reply is None else reply,
+                               reply is None or self._interrupted.is_set())
         self.asuka_ai.remember(input_text, reply)
         if first_audio and self._first_token_at:
             logger.info(f"Replied {first_audio - speech_end:.2f}s after you stopped talking "
@@ -155,6 +166,7 @@ class ConversationManager:
 
     def close(self) -> None:
         self.interrupt()
+        console.stop()
         if self.stt:
             self.stt.close()
         if self.tts:

@@ -210,6 +210,7 @@ class AIModel:
 
     def _upkeep(self) -> None:
         logger.info('Updating memory...')
+        console.status.remembering = True
         try:
             changed = self._update_memory()
         # A request on a connection that was closed to stop it comes back as RuntimeError
@@ -217,6 +218,8 @@ class AIModel:
             if not self._stop_upkeep.is_set():
                 logger.error(f'Failed to update memory: {e}')
             return
+        finally:
+            console.status.remembering = False
         if not changed:
             return
         try:
@@ -297,11 +300,15 @@ class AIModel:
         if self._over_hard_limit(input_text):
             logger.info('Memory is full, catching up before replying...')
             self._waiting = input_text
-            # A run the user stopped by talking has to end before a new one can start
-            self._wait_for(self._upkeep_thread)
-            if self._over_hard_limit(input_text):
-                self._start_upkeep()
+            console.status.catching_up = True
+            try:
+                # A run the user stopped by talking has to end before a new one can start
                 self._wait_for(self._upkeep_thread)
+                if self._over_hard_limit(input_text):
+                    self._start_upkeep()
+                    self._wait_for(self._upkeep_thread)
+            finally:
+                console.status.catching_up = False
             self._waiting = None
         else:
             self.heard()

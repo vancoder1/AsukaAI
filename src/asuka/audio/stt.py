@@ -6,7 +6,7 @@ from typing import Any, Callable, List, Optional, Tuple
 import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TranscriptEventListener, get_model_for_language, string_to_model_arch
-from moonshine_voice.transcriber import LineCompleted, LineStarted, Transcriber
+from moonshine_voice.transcriber import LineCompleted, LineStarted, LineTextChanged, Transcriber
 
 from asuka import console
 from asuka.audio import echo_canceller, turn_detector, voice_detector
@@ -135,6 +135,8 @@ class STT(TranscriptEventListener):
     # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
+        if len(audio):
+            console.status.hear(float(np.sqrt(np.mean(audio ** 2))))
         voiced = False
         for probability in self.voice_detector.hear(audio):
             if probability > self.vad_threshold:
@@ -173,6 +175,14 @@ class STT(TranscriptEventListener):
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
+            console.status.waiting = False
+
+    def on_line_text_changed(self, event: LineTextChanged) -> None:
+        line = event.line
+        # Her own echo gets written down too, only show what the voice detector heard
+        if line.text.strip() and self._is_voiced(line.start_time, line.duration):
+            with self._lock:
+                console.status.heard = ' '.join(self._lines + [line.text.strip()])
 
     def _is_voiced(self, start: float, duration: float) -> bool:
         start, end = start * SAMPLE_RATE, (start + duration) * SAMPLE_RATE
@@ -200,6 +210,7 @@ class STT(TranscriptEventListener):
         with self._lock:
             self._timer = threading.Timer(self.max_pause, self._complete)
             self._timer.start()
+            console.status.waiting = True
 
     def _complete(self) -> None:
         with self._lock:
@@ -210,6 +221,8 @@ class STT(TranscriptEventListener):
             speech_start, speech_end = self._speech_start, self._speech_end
             self._lines = []
             self._audio = np.zeros(0, dtype=np.float32)
+            console.status.heard = ''
+            console.status.waiting = False
         if text:
             self.on_turn(text, speech_start, speech_end)
 
