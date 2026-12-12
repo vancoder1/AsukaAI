@@ -55,4 +55,15 @@ command -v ollama >/dev/null 2>&1 || {
     echo "Download from: https://ollama.com/download"
 }
 
+# Download the models so the first start doesn't have to
+echo "Downloading models..."
+uv run --locked asuka --download || echo "[WARNING] Some downloads didn't finish, the first start will try again"
+
 echo "Installation complete! Run ./start.sh to launch"
+
+# Only asked when someone is there to answer, not when another script runs this
+if [ -t 0 ]; then
+    printf "Start Asuka now? [Y/N] "
+    read -r answer && case "$answer" in [Yy] | [Yy][Ee][Ss]) exec ./start.sh ;; esac
+    echo
+fi

@@ -22,7 +22,6 @@ command -v uv >/dev/null 2>&1 || {
 echo "Starting Asuka..."
 uv run --locked asuka "$@" || {
     code=$?
-    echo "[ERROR] Application crashed with code $code"
-    echo "[HELP] Check that Ollama is running, or run install.sh again"
+    echo "[ERROR] Asuka stopped, see above"
     exit $code
 }

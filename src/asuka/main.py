@@ -1,14 +1,24 @@
 import argparse
+import os
 import queue
 import sys
 import threading
 import time
 from typing import Any, Generator, Iterable, Optional, Tuple
 
+from rich.text import Text
+
+from asuka import ROOT
 from asuka import ai_model
+from asuka import console
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
+
+# Shorter to read than the whole path, start.bat and start.sh run from the project folder
+LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
+PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
+                  'Text mode with --mute works without it')
 
 
 class ConversationManager:
@@ -21,6 +31,7 @@ class ConversationManager:
         self._replying = False
         self._reply_started_at = 0.0
         self._first_token_at: Optional[float] = None
+        self._shown = ''
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
@@ -29,22 +40,20 @@ class ConversationManager:
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
-        logger.info('Initializing TTS...')
         try:
             from asuka.audio import tts
         # On Linux that's usually PortAudio not being installed
         except OSError as e:
             logger.error(f'Failed to load TTS: {e}')
-            raise RuntimeError('Failed to load TTS')
+            raise console.Failure('Failed to load TTS', PORTAUDIO_HINT)
         return tts.TTS(self.stt.echo_canceller.played if self.stt else None)
 
     def _initialize_stt(self) -> Any:
-        logger.info('Initializing STT...')
         try:
             from asuka.audio import stt
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
-            raise RuntimeError('Failed to load STT')
+            raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
         return stt.STT(self._on_turn, self._on_speech)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
@@ -55,6 +64,12 @@ class ConversationManager:
         if self.stt:
             self.stt.start()
             logger.info('Listening, just start talking')
+            # With --verbose the log line above is already in the window
+            if not console.verbose:
+                console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
+            console.listen()
+        else:
+            console.window.print('Type to her and press Enter, exit to quit', style='asuka')
         while True:
             if self.text_mode:
                 input_text = self._read_typed_input()
@@ -67,7 +82,8 @@ class ConversationManager:
     def _read_typed_input(self) -> str:
         while True:
             try:
-                text = input('\nYOU: ').strip()
+                console.window.print()
+                text = console.ask().strip()
             except EOFError:
                 return 'exit'
             if text:
@@ -108,16 +124,22 @@ class ConversationManager:
                 return
             if self._first_token_at is None:
                 self._first_token_at = time.time()
-            print(token, end='', flush=True)
+            self._shown += token
+            console.reply_token(token)
             yield token
 
     def reply(self, input_text: str, speech_end: float) -> None:
         logger.info(f'YOU: {input_text}')
+        if not self.text_mode:
+            console.window.print()
+            console.you(input_text)
         self._interrupted.clear()
         self._reply_started_at = time.time()
         self._first_token_at = None
+        self._shown = ''
         self._replying = True
-        print('AI: ', end='', flush=True)
+        reply = None
+        console.reply_started()
         tokens = self.asuka_ai.stream(input_text)
         try:
             if self.tts:
@@ -129,7 +151,9 @@ class ConversationManager:
         finally:
             self._replying = False
             tokens.close()
-        print()
+            # Ctrl+C in the middle leaves no reply, what was shown so far stays on screen
+            console.reply_done(self._shown.strip() if reply is None else reply,
+                               reply is None or self._interrupted.is_set())
         self.asuka_ai.remember(input_text, reply)
         if first_audio and self._first_token_at:
             logger.info(f"Replied {first_audio - speech_end:.2f}s after you stopped talking "
@@ -147,8 +171,8 @@ class ConversationManager:
             self.tts.stop()
 
     def close(self) -> None:
-        logger.info('Closing...')
         self.interrupt()
+        console.stop()
         if self.stt:
             self.stt.close()
         if self.tts:
@@ -161,20 +185,57 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--text', action='store_true', help='Type to Asuka instead of talking')
     parser.add_argument('--mute', action='store_true', help="Don't speak the replies out loud")
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
+    parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
+    parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
+    parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
     return parser.parse_args()
+
+
+def _show_devices() -> None:
+    try:
+        from asuka.audio import devices
+    except OSError as e:
+        logger.error(f'Failed to load the list of devices: {e}')
+        console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), LOG_FILE)
+        sys.exit(1)
+    devices.show()
+
+
+def _print_header(session_id: str) -> None:
+    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
+    console.window.print(header)
 
 
 def main() -> None:
     args = parse_args()
+    console.verbose = args.verbose
+    if args.devices:
+        _show_devices()
+        return
+    if args.download:
+        from asuka import models
+        try:
+            done = models.download_all()
+        except KeyboardInterrupt:
+            logger.info('Exiting the program...')
+            done = False
+        sys.exit(0 if done else 1)
+    _print_header(args.session or ai_model.SESSION_ID)
     manager = None
+    failure = None
     try:
         manager = ConversationManager(args.text, args.mute, args.session)
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
-    except (ConnectionError, RuntimeError):
-        # Already logged where it happened
-        sys.exit(1)
+    except (ConnectionError, RuntimeError) as e:
+        failure = e
     finally:
         if manager:
-            manager.close()
+            with console.step('Saying goodbye', ''):
+                manager.close()
+    if failure:
+        # The error itself is already in the window, logged where it happened
+        console.failed(failure, LOG_FILE)
+        sys.exit(1)
+    console.window.print('Bye!', style='asuka')

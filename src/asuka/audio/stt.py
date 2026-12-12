@@ -1,26 +1,30 @@
 import queue
 import threading
 import time
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TranscriptEventListener, get_model_for_language, string_to_model_arch
-from moonshine_voice.transcriber import LineCompleted, LineStarted, Transcriber
+from moonshine_voice.transcriber import LineCompleted, LineStarted, LineTextChanged, Transcriber
 
-from asuka.audio import echo_canceller, turn_detector, voice_detector
+from asuka import console
+from asuka.audio import devices, echo_canceller, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
 LANGUAGE = config.get('stt.language')
+MICROPHONE = config.get('stt.microphone')
 MODEL = config.get('stt.model')
 VAD_THRESHOLD = config.get('stt.vad_threshold')
 VAD_WINDOW = config.get('stt.vad_window')
 MAX_PAUSE = config.get('stt.max_pause')
 INTERRUPT_AFTER = config.get('stt.interrupt_after')
 SAMPLE_RATE = 16000
+MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
+            'Run with --devices to see the microphones there are')
 # Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
 LEARNING_CHUNKS = 16
 
@@ -34,7 +38,8 @@ class STT(TranscriptEventListener):
                  vad_threshold: float = VAD_THRESHOLD,
                  vad_window: float = VAD_WINDOW,
                  max_pause: float = MAX_PAUSE,
-                 interrupt_after: float = INTERRUPT_AFTER):
+                 interrupt_after: float = INTERRUPT_AFTER,
+                 microphone: Union[str, int] = MICROPHONE):
         self.on_turn = on_turn
         self.on_speech = on_speech
         self.language = language
@@ -43,6 +48,7 @@ class STT(TranscriptEventListener):
         self.vad_window = vad_window
         self.max_pause = max_pause
         self.interrupt_after = interrupt_after
+        self.device = devices.find(microphone, 'input')
         self.started_at = 0.0
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
@@ -69,24 +75,37 @@ class STT(TranscriptEventListener):
         self.worker = threading.Thread(target=self._transcribe, daemon=True)
 
     def _initialize_voice_detector(self) -> voice_detector.SileroVAD:
-        logger.info('Loading Silero VAD...')
-        return voice_detector.SileroVAD()
+        with console.step('Loading Silero VAD', 'Voice detection'):
+            return voice_detector.SileroVAD()
 
     def _initialize_turn_detector(self) -> turn_detector.SmartTurn:
-        logger.info('Loading Smart Turn...')
-        return turn_detector.SmartTurn()
+        with console.step('Loading Smart Turn', 'Smart Turn'):
+            return turn_detector.SmartTurn()
 
     def _initialize_transcriber(self) -> Transcriber:
-        logger.info(f'Loading STT model {self.model}...')
+        with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
+            model_path, model_arch = self._download_model()
+            try:
+                # A shorter window than the default 0.5s starts lines sooner
+                return Transcriber(model_path, model_arch,
+                                   options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
+            except (MoonshineError, OSError) as e:
+                logger.error(f'Failed to load STT model {self.model}: {e}')
+                raise console.Failure(f'Failed to load STT model {self.model}')
+
+    def _download_model(self) -> Tuple[str, Any]:
         try:
-            model_path, model_arch = get_model_for_language(self.language, string_to_model_arch(self.model))
-            # A shorter window than the default 0.5s starts lines sooner
-            return Transcriber(model_path, model_arch,
-                               options={'vad_threshold': self.vad_threshold, 'vad_window_duration': self.vad_window})
-        # ValueError is a model name it doesn't know, OSError a download that didn't go through
-        except (MoonshineError, ValueError, OSError) as e:
+            with console.bar(f'STT model {self.model}', sized=False) as update:
+                return get_model_for_language(self.language, string_to_model_arch(self.model),
+                                              on_progress=lambda done, _: update(done, 1))
+        except OSError as e:
+            logger.error(f'Failed to download STT model {self.model}: {e}')
+            raise console.Failure(f'Failed to download STT model {self.model}', console.ONLINE_HINT)
+        # ValueError is a model name it doesn't know
+        except (MoonshineError, ValueError) as e:
             logger.error(f'Failed to load STT model {self.model}: {e}')
-            raise RuntimeError(f'Failed to load STT model {self.model}')
+            raise console.Failure(f'Failed to load STT model {self.model}',
+                                  'stt.model has to be medium-streaming, small-streaming or tiny-streaming')
 
     def _initialize_stream(self) -> Any:
         stream = self.transcriber.create_stream()
@@ -95,14 +114,14 @@ class STT(TranscriptEventListener):
 
     def _initialize_mic(self) -> sd.InputStream:
         try:
-            sd.check_input_settings(samplerate=SAMPLE_RATE, channels=1, dtype='float32')
+            sd.check_input_settings(device=self.device, samplerate=SAMPLE_RATE, channels=1, dtype='float32')
             rate = SAMPLE_RATE
         except sd.PortAudioError:
             # Some devices only record at their own rate, so it gets resampled
-            rate = int(sd.query_devices(kind='input')['default_samplerate'])
+            rate = int(sd.query_devices(self.device, 'input')['default_samplerate'])
         self._resampler = echo_canceller.Resampler(rate, SAMPLE_RATE)
-        return sd.InputStream(samplerate=rate, channels=1, dtype='float32', blocksize=rate // 100, latency='low',
-                              callback=self._hear)
+        return sd.InputStream(device=self.device, samplerate=rate, channels=1, dtype='float32', blocksize=rate // 100,
+                              latency='low', callback=self._hear)
 
     def start(self) -> None:
         self.stream.start()
@@ -113,7 +132,7 @@ class STT(TranscriptEventListener):
             self.mic.start()
         except sd.PortAudioError as e:
             logger.error(f'Failed to open the microphone: {e}')
-            raise RuntimeError('Failed to open the microphone')
+            raise console.Failure('Failed to open the microphone', MIC_HINT)
         self.started_at = time.time()
 
     def restart(self) -> None:
@@ -128,6 +147,8 @@ class STT(TranscriptEventListener):
     # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
+        if len(audio):
+            console.status.hear(float(np.sqrt(np.mean(audio ** 2))))
         voiced = False
         for probability in self.voice_detector.hear(audio):
             if probability > self.vad_threshold:
@@ -166,6 +187,14 @@ class STT(TranscriptEventListener):
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
+            console.status.waiting = False
+
+    def on_line_text_changed(self, event: LineTextChanged) -> None:
+        line = event.line
+        # Her own echo gets written down too, only show what the voice detector heard
+        if line.text.strip() and self._is_voiced(line.start_time, line.duration):
+            with self._lock:
+                console.status.heard = ' '.join(self._lines + [line.text.strip()])
 
     def _is_voiced(self, start: float, duration: float) -> bool:
         start, end = start * SAMPLE_RATE, (start + duration) * SAMPLE_RATE
@@ -184,6 +213,7 @@ class STT(TranscriptEventListener):
                 self._audio = np.concatenate([self._audio, np.asarray(line.audio_data, dtype=np.float32)])
                 self._audio = self._audio[-turn_detector.WINDOW:]
             if not self._lines:
+                console.status.heard = ''
                 return
             audio = self._audio
         if self.turn_detector.is_complete(audio) >= 0.5:
@@ -193,6 +223,7 @@ class STT(TranscriptEventListener):
         with self._lock:
             self._timer = threading.Timer(self.max_pause, self._complete)
             self._timer.start()
+            console.status.waiting = True
 
     def _complete(self) -> None:
         with self._lock:
@@ -203,6 +234,8 @@ class STT(TranscriptEventListener):
             speech_start, speech_end = self._speech_start, self._speech_end
             self._lines = []
             self._audio = np.zeros(0, dtype=np.float32)
+            console.status.heard = ''
+            console.status.waiting = False
         if text:
             self.on_turn(text, speech_start, speech_end)
 

@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.5.5",
     "ollama>=0.6.5",
     "onnxruntime>=1.32.0",
+    "rich>=15.0.0",
     "sounddevice>=0.5.6",
 ]
 
