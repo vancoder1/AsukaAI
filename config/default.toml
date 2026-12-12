@@ -3,6 +3,8 @@
 
 [stt]
 language = "en"
+# A name or part of one as --devices lists it, empty for the system default
+microphone = ""
 # medium-streaming, small-streaming or tiny-streaming, the smaller ones are quicker on slow machines
 model = "medium-streaming"
 # How sure it has to be that someone is talking, from 0 to 1, raise it in a noisy room
@@ -20,6 +22,8 @@ language = "en_us"
 # Kokoro or Piper voice, the language above has to match it
 voice = "kokoro_af_heart"
 speed = 1.0
+# A name or part of one as --devices lists it, empty for the system default
+speakers = ""
 
 [llama]
 # Any model from https://ollama.com/library, a missing one gets pulled on start

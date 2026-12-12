@@ -180,7 +180,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--mute', action='store_true', help="Don't speak the replies out loud")
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
+    parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
     return parser.parse_args()
+
+
+def _show_devices() -> None:
+    try:
+        from asuka.audio import devices
+    except OSError as e:
+        logger.error(f'Failed to load the list of devices: {e}')
+        console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), lc.LOG_FILE)
+        sys.exit(1)
+    devices.show()
 
 
 def _print_header(session_id: str) -> None:
@@ -191,6 +202,9 @@ def _print_header(session_id: str) -> None:
 def main() -> None:
     args = parse_args()
     console.verbose = args.verbose
+    if args.devices:
+        _show_devices()
+        return
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None

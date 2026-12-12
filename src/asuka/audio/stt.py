@@ -1,7 +1,7 @@
 import queue
 import threading
 import time
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 import numpy as np
 import sounddevice as sd
@@ -9,13 +9,14 @@ from moonshine_voice import MoonshineError, TranscriptEventListener, get_model_f
 from moonshine_voice.transcriber import LineCompleted, LineStarted, LineTextChanged, Transcriber
 
 from asuka import console
-from asuka.audio import echo_canceller, turn_detector, voice_detector
+from asuka.audio import devices, echo_canceller, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
 LANGUAGE = config.get('stt.language')
+MICROPHONE = config.get('stt.microphone')
 MODEL = config.get('stt.model')
 VAD_THRESHOLD = config.get('stt.vad_threshold')
 VAD_WINDOW = config.get('stt.vad_window')
@@ -37,7 +38,8 @@ class STT(TranscriptEventListener):
                  vad_threshold: float = VAD_THRESHOLD,
                  vad_window: float = VAD_WINDOW,
                  max_pause: float = MAX_PAUSE,
-                 interrupt_after: float = INTERRUPT_AFTER):
+                 interrupt_after: float = INTERRUPT_AFTER,
+                 microphone: Union[str, int] = MICROPHONE):
         self.on_turn = on_turn
         self.on_speech = on_speech
         self.language = language
@@ -46,6 +48,7 @@ class STT(TranscriptEventListener):
         self.vad_window = vad_window
         self.max_pause = max_pause
         self.interrupt_after = interrupt_after
+        self.device = devices.find(microphone, 'input')
         self.started_at = 0.0
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
@@ -102,14 +105,14 @@ class STT(TranscriptEventListener):
 
     def _initialize_mic(self) -> sd.InputStream:
         try:
-            sd.check_input_settings(samplerate=SAMPLE_RATE, channels=1, dtype='float32')
+            sd.check_input_settings(device=self.device, samplerate=SAMPLE_RATE, channels=1, dtype='float32')
             rate = SAMPLE_RATE
         except sd.PortAudioError:
             # Some devices only record at their own rate, so it gets resampled
-            rate = int(sd.query_devices(kind='input')['default_samplerate'])
+            rate = int(sd.query_devices(self.device, 'input')['default_samplerate'])
         self._resampler = echo_canceller.Resampler(rate, SAMPLE_RATE)
-        return sd.InputStream(samplerate=rate, channels=1, dtype='float32', blocksize=rate // 100, latency='low',
-                              callback=self._hear)
+        return sd.InputStream(device=self.device, samplerate=rate, channels=1, dtype='float32', blocksize=rate // 100,
+                              latency='low', callback=self._hear)
 
     def start(self) -> None:
         self.stream.start()

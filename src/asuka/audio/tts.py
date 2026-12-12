@@ -2,13 +2,14 @@ import collections
 import re
 import threading
 import time
-from typing import Any, Callable, Iterable, Iterator, Optional
+from typing import Any, Callable, Iterable, Iterator, Optional, Union
 
 import numpy as np
 import sounddevice as sd
 from moonshine_voice import MoonshineError, TextToSpeech
 
 from asuka import console
+from asuka.audio import devices
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
@@ -17,6 +18,7 @@ logger = lc.configure_logger(__name__)
 LANGUAGE = config.get('tts.language')
 VOICE = config.get('tts.voice')
 SPEED = config.get('tts.speed')
+SPEAKERS = config.get('tts.speakers')
 
 # Emoji and markdown symbols, the voice would read them out
 UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
@@ -81,11 +83,13 @@ class TTS:
                  on_played: Optional[Callable[[np.ndarray, int, float], None]] = None,
                  language: str = LANGUAGE,
                  voice: str = VOICE,
-                 speed: float = SPEED):
+                 speed: float = SPEED,
+                 speakers: Union[str, int] = SPEAKERS):
         self.on_played = on_played
         self.language = language
         self.voice = voice
         self.speed = speed
+        self.device = devices.find(speakers, 'output')
         self.first_audio_at: Optional[float] = None
         self._output_rate = 0
         self._output_latency = 0.0
@@ -123,12 +127,13 @@ class TTS:
     def _initialize_player(self) -> sd.OutputStream:
         try:
             try:
-                sd.check_output_settings(samplerate=self.sample_rate, channels=1, dtype='float32')
+                sd.check_output_settings(device=self.device, samplerate=self.sample_rate, channels=1, dtype='float32')
                 rate = self.sample_rate
             except sd.PortAudioError:
                 # Some devices only play at their own rate, so the voice gets resampled to it
-                rate = int(sd.query_devices(kind='output')['default_samplerate'])
-            player = sd.OutputStream(samplerate=rate, channels=1, dtype='float32', latency='low', callback=self._play)
+                rate = int(sd.query_devices(self.device, 'output')['default_samplerate'])
+            player = sd.OutputStream(device=self.device, samplerate=rate, channels=1, dtype='float32', latency='low',
+                                     callback=self._play)
             # The callback passes these on, so they have to be set before its first call
             self._output_rate, self._output_latency = rate, player.latency
             player.start()
