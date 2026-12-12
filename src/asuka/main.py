@@ -1,4 +1,5 @@
 import argparse
+import os
 import queue
 import sys
 import threading
@@ -7,12 +8,15 @@ from typing import Any, Generator, Iterable, Optional, Tuple
 
 from rich.text import Text
 
+from asuka import ROOT
 from asuka import ai_model
 from asuka import console
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
+# Shorter to read than the whole path, start.bat and start.sh run from the project folder
+LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')
 
@@ -190,7 +194,7 @@ def _show_devices() -> None:
         from asuka.audio import devices
     except OSError as e:
         logger.error(f'Failed to load the list of devices: {e}')
-        console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), lc.LOG_FILE)
+        console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), LOG_FILE)
         sys.exit(1)
     devices.show()
 
@@ -208,7 +212,12 @@ def main() -> None:
         return
     if args.download:
         from asuka import models
-        sys.exit(0 if models.download_all() else 1)
+        try:
+            done = models.download_all()
+        except KeyboardInterrupt:
+            logger.info('Exiting the program...')
+            done = False
+        sys.exit(0 if done else 1)
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
@@ -225,6 +234,6 @@ def main() -> None:
                 manager.close()
     if failure:
         # The error itself is already in the window, logged where it happened
-        console.failed(failure, lc.LOG_FILE)
+        console.failed(failure, LOG_FILE)
         sys.exit(1)
     console.window.print('Bye!', style='asuka')

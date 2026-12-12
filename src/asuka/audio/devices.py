@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional, Union
 
 import sounddevice as sd
 from rich.table import Table
+from rich.text import Text
 
 from asuka import console
 from asuka.utils import logging_config as lc
@@ -88,7 +89,7 @@ def _table(title: str, kind: str) -> Table:
     table.add_column('')
     default = _default(kind)
     for device in _devices(kind):
-        table.add_row(str(device['index']), device['name'], 'default' if device['index'] == default else '',
+        table.add_row(str(device['index']), Text(device['name']), 'default' if device['index'] == default else '',
                       style='ok' if device['index'] == default else None)
     return table
 

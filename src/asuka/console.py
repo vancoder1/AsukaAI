@@ -102,27 +102,29 @@ class _View:
         self.spinner = Spinner('dots', style='asuka')
 
     def parts(self) -> List[Any]:
+        # The live view draws this on its own thread, so each field is read once
+        step, step_text, step_started, reply = self.step, self.step_text, self.step_started, self.reply
         parts = []
-        if self.step:
-            label = Text(f'{self.step_text}...')
-            took = time.time() - self.step_started
+        if step:
+            label = Text(f'{step_text}...')
+            took = time.time() - step_started
             if took >= 3:
                 label.append(f'  {took:.0f}s', 'dim')
-            self.step.update(text=label)
-            parts.append(self.step)
+            step.update(text=label)
+            parts.append(step)
         if _bars.tasks:
             parts.append(_bars)
-        if self.reply:
-            parts.append(self._reply_lines())
-        elif self.reply is not None and not self.listening:
+        if reply:
+            parts.append(self._reply_lines(reply))
+        elif reply is not None and not self.listening:
             parts.append(self.spinner)
             self.spinner.update(text=Text.assemble(('Asuka ', 'asuka'), ('is thinking…', 'dim')))
         if self.listening:
             parts.append(status.line(self.spinner))
         return parts
 
-    def _reply_lines(self) -> Text:
-        reply = Text.assemble(('Asuka: ', 'asuka'), self.reply)
+    def _reply_lines(self, text: str) -> Text:
+        reply = Text.assemble(('Asuka: ', 'asuka'), text)
         lines = reply.wrap(window, window.width)
         # A reply taller than the window would push the status line off, the whole of it prints when it's done
         room = max(window.height - 3, 1)

@@ -20,6 +20,9 @@ POLL_GAP = 0.5
 LOCAL_HOSTS = ('', '127.0.0.1', '127.0.0.1:11434', 'localhost', 'localhost:11434', '0.0.0.0', '0.0.0.0:11434')
 WINDOWS_APP = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Ollama', 'ollama app.exe')
 MAC_APP = '/Applications/Ollama.app'
+# Ollama's Linux installer runs it as a service with its own models folder, a second one by hand wouldn't see them
+SERVICE_FILE = '/etc/systemd/system/ollama.service'
+START_HINT = 'Start Ollama yourself, then start Asuka again'
 
 
 def is_local() -> bool:
@@ -56,16 +59,18 @@ def _launch() -> None:
 
 
 def start() -> None:
+    if os.path.exists(SERVICE_FILE):
+        logger.error("Failed to connect to Ollama, its service isn't running")
+        raise console.Failure('Failed to connect to Ollama', 'Start it with: sudo systemctl start ollama')
     with console.step('Starting Ollama', 'Ollama'):
         try:
             _launch()
         except OSError as e:
             logger.error(f'Failed to start Ollama: {e}')
-            raise console.Failure('Failed to start Ollama', 'Start the Ollama app yourself, then start Asuka again')
+            raise console.Failure('Failed to start Ollama', START_HINT)
         give_up_at = time.time() + START_TIMEOUT
         while not answers():
             if time.time() > give_up_at:
                 logger.error(f"Failed to start Ollama, it didn't answer within {START_TIMEOUT}s")
-                raise console.Failure('Failed to start Ollama',
-                                      'Start the Ollama app yourself, then start Asuka again')
+                raise console.Failure('Failed to start Ollama', START_HINT)
             time.sleep(POLL_GAP)

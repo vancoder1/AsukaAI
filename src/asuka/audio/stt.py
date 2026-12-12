@@ -206,6 +206,7 @@ class STT(TranscriptEventListener):
                 self._audio = np.concatenate([self._audio, np.asarray(line.audio_data, dtype=np.float32)])
                 self._audio = self._audio[-turn_detector.WINDOW:]
             if not self._lines:
+                console.status.heard = ''
                 return
             audio = self._audio
         if self.turn_detector.is_complete(audio) >= 0.5:
