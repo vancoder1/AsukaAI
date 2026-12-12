@@ -32,10 +32,12 @@ class ConversationManager:
         self._reply_started_at = 0.0
         self._first_token_at: Optional[float] = None
         self._shown = ''
+        # Ollama takes the longest, so it loads the model while the voice loads here
+        if not (text_mode and mute):
+            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
-        # Ollama goes last, a model left loaded there stays loaded after a failed start
         self.asuka_ai = self._initialize_ai_model()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio

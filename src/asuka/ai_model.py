@@ -37,8 +37,19 @@ CHUNK_TOKENS = 256
 KEEP_ALIVE = '10m'
 # Seconds between the pings that keep the model loaded while Asuka runs
 PING_GAP = 240
+# A start that fails while the model loads early leaves it loaded only this long
+PRELOAD_KEEP_ALIVE = '1m'
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
+
+
+def preload(model_name: str, context_length: int = CONTEXT_LENGTH) -> None:
+    try:
+        # Without a prompt it only loads the model, any other num_ctx would load it again later
+        ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': context_length})
+    # Only a head start, connect() finds out what's wrong and says so
+    except (ollama.ResponseError, ConnectionError, httpx.HTTPError):
+        pass
 
 
 def _pull_model(client: ollama.Client, model_name: str) -> None:
