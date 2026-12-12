@@ -220,6 +220,9 @@ def main() -> None:
             logger.info('Exiting the program...')
             done = False
         sys.exit(0 if done else 1)
+    if sys.platform == 'win32':
+        from asuka.utils import power
+        power.stop_throttling()
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
