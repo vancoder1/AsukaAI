@@ -47,7 +47,7 @@ flowchart LR
     stt --> turn{"Smart Turn<br>done talking?"}
     turn -- "not yet" --> stt
     turn -- "yes" --> llm["Ollama<br>Gemma 4"]
-    llm -- "sentence by sentence" --> tts["Moonshine<br>Kokoro voice"]
+    llm -- "sentence by sentence" --> tts["Pocket TTS<br>voice"]
     tts --> asuka(["🔊 Asuka talks"])
     stt -. "you talk over her" .-> tts
 ```
@@ -103,7 +103,7 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
-    - **Kokoro** voice, about 100 MB
+    - **Pocket TTS** voice, 130 MB
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
 
@@ -124,7 +124,7 @@ Asuka  gemma4:e4b · session asuka_session
 ✓ Voice detection
 ✓ Smart Turn
 ✓ Speech recognition, medium-streaming
-✓ Voice, kokoro_af_heart  1.4s
+✓ Voice, jane  1.3s
 ✓ gemma4:e4b  6.2s
 Listening, just start talking. Ctrl+C to quit
 
@@ -175,7 +175,7 @@ Every setting is in `config/default.toml`. Don't edit that file: if an update ch
 
 ```toml
 [tts]
-voice = "kokoro_af_bella"
+voice = "alba"
 
 [llama]
 model = "llama3.2"
@@ -193,9 +193,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.vad_window` | `0.5` | Seconds of audio it looks at to end a line, shorter cuts your sentences at short pauses |
 | `stt.max_pause` | `2.0` | Seconds she waits when you stop in the middle of a sentence |
 | `stt.interrupt_after` | `0.1` | Seconds of your voice it takes to stop her while she talks |
-| `tts.language` | `"en_us"` | Accent of the voice, `en_us` or `en_gb` |
-| `tts.voice` | `"kokoro_af_heart"` | Her voice |
-| `tts.speed` | `1.0` | How fast she talks |
+| `tts.voice` | `"jane"` | Her voice, see [Her voice](#her-voice) |
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
@@ -229,13 +227,11 @@ If the name fits more than one device, or none, she says so on start and lists t
 
 ### Her voice
 
-[Kokoro](https://github.com/hexgrad/kokoro) voices sound the most natural. Some female ones to try:
+She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyutai, a small voice model that runs on the CPU and starts talking about a tenth of a second after a sentence is written. It reads numbers, times, prices and names the way they're meant, and sounds a bit different every time, like a person does.
 
-- **American**: `kokoro_af_heart` (the default), `kokoro_af_bella`, `kokoro_af_nicole`, `kokoro_af_sarah`, `kokoro_af_sky`
-- **British**: `kokoro_bf_emma`, `kokoro_bf_alice`, `kokoro_bf_isabella`, `kokoro_bf_lily`, with `tts.language = "en_gb"`
-- **Piper**, lighter on slow machines: `piper_en_US-amy-medium`, `piper_en_US-kristin-medium`
+The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`.
 
-A voice is downloaded the first time you use it. If you get the name wrong, the error lists every voice there is for your `tts.language`. Piper voices sound flatter, but they're about six times faster than Kokoro.
+A voice is downloaded the first time you use it, about 7 MB each. If you get the name wrong, the error lists every voice there is.
 
 ### Her brain
 
@@ -285,6 +281,8 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 It pulls the latest version with git and updates the dependencies. Your `config/config.toml`, her memory and the logs stay as they are. Updating only works in a folder made with `git clone`. If you got the project as a ZIP, get it again with `git clone` once and updates work from then on.
 
+Her voice moved from Kokoro to Pocket TTS. If your `config/config.toml` sets `tts.voice` to a Kokoro or Piper voice, she says so on start and lists the new ones. `tts.language` and `tts.speed` are gone, she warns about them until you take them out.
+
 <details>
 <summary><b>Coming from the old version</b> (conda and <code>config.json</code>)</summary>
 
@@ -301,8 +299,8 @@ Your chat history is converted on the first start, and the original stays next t
 
 ## 🗑️ Uninstalling
 
-- Delete the `AsukaAI` folder. That takes her memory, the logs and the Smart Turn model with it.
-- The speech models and voices are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
+- Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
+- The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
 - Remove the language model with `ollama rm gemma4:e4b`.
 - uv can be removed with [these steps](https://docs.astral.sh/uv/getting-started/installation/#uninstallation).
 
@@ -320,10 +318,11 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 
 ## 🙏 Acknowledgements
 
-- [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for speech recognition and the voice
+- [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for speech recognition
 - [Smart Turn](https://github.com/pipecat-ai/smart-turn) for knowing when you're done talking
 - [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
-- [Kokoro](https://github.com/hexgrad/kokoro) for her voice
+- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice, run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it
+- The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from
 - [uv](https://github.com/astral-sh/uv) for the install
 
 ## 📬 Contact
