@@ -19,7 +19,7 @@ max_pause = 2.0
 interrupt_after = 0.1
 
 [tts]
-# One of Kyutai's Pocket TTS voices, the README lists them
+# One of Kyutai's Pocket TTS voices, a wrong name lists them all
 voice = "jane"
 # A name or part of one as --devices lists it, or its number without quotes, empty for the system default
 speakers = ""

@@ -227,7 +227,7 @@ If the name fits more than one device, or none, she says so on start and lists t
 
 ### Her voice
 
-She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyutai, a small voice model that runs on the CPU and starts talking about a tenth of a second after a sentence is written. It reads numbers, times, prices and names the way they're meant, and sounds a bit different every time, like a person does.
+She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyutai, a small voice model that runs on the CPU and starts talking less than a fifth of a second after a sentence is written. It reads numbers, times, prices and names the way they're meant, and sounds a bit different every time, like a person does.
 
 The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`.
 
@@ -321,8 +321,8 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 - [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for speech recognition
 - [Smart Turn](https://github.com/pipecat-ai/smart-turn) for knowing when you're done talking
 - [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
-- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice, run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it
-- The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from
+- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice (CC BY 4.0), run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it (Apache 2.0)
+- The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from (CC BY 4.0)
 - [uv](https://github.com/astral-sh/uv) for the install
 
 ## 📬 Contact
