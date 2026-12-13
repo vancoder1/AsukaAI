@@ -14,6 +14,8 @@ Chat = Callable[[str, Optional[Dict[str, Any]], int], str]
 
 # A confused model can't rewrite the whole list in one go
 MAX_FACT_CHANGES = 3
+# After a long time away only the latest plans, the rest would crowd the prompt
+MOST_FOLLOW_UPS = 3
 
 FACTS_PROMPT = ("You keep a list of facts about the user, so you remember them later.\n\n"
                 "Known facts:\n{facts}\n\nNew conversation:\n{conversation}\n\n"
@@ -344,18 +346,25 @@ def _diary_text(diary: List[Dict[str, Any]]) -> str:
     return '\n'.join(f"{entry_dates(entry)}: {entry['text']}" for entry in diary)
 
 
-def _plan_date(fact: Dict[str, str]) -> Optional[datetime.date]:
-    dates = []
-    for month, day, year in re.findall(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text']):
+def _date(month: str, day: str, year: str) -> Optional[datetime.date]:
+    for form in ('%B %d %Y', '%b %d %Y'):
         try:
-            dates.append(datetime.datetime.strptime(f'{month} {day} {year}', '%B %d %Y').date())
+            return datetime.datetime.strptime(f'{month} {day} {year}', form).date()
         except ValueError:
             # Some other word before a number, like 'Lesson 30, 2026'
             continue
-    # The model leaves a 'tomorrow' in now and then, it counts from the day the fact was heard. Not 'today', that's
-    # often something that happened, like getting a cat
-    if re.search(r'\b(tonight|tomorrow)\b', fact['text'], re.I):
-        dates.append(datetime.date.fromisoformat(fact['date']) + datetime.timedelta(days=1))
+    return None
+
+
+def _plan_date(fact: Dict[str, str]) -> Optional[datetime.date]:
+    found = [_date(*parts) for parts in re.findall(r'([A-Z][a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text'])]
+    dates = [date for date in found if date]
+    # A leftover 'tomorrow' or 'tonight' counts from the day the fact was heard, 'today' is usually done
+    heard = datetime.date.fromisoformat(fact['date'])
+    if re.search(r'\btomorrow\b', fact['text'], re.I):
+        dates.append(heard + datetime.timedelta(days=1))
+    if re.search(r'\btonight\b', fact['text'], re.I):
+        dates.append(heard)
     return max(dates, default=None)
 
 
@@ -365,17 +374,22 @@ def _past(fact: Dict[str, str], today: datetime.date) -> bool:
 
 
 def follow_ups(history: Dict[str, Any], today: datetime.date) -> List[str]:
-    # Only days before today count, so the list stays the same all day and so does Ollama's cache
+    # Only days before today, so the prompt and Ollama's cache stay the same all day
     days = [message['time'][:10] for message in history['messages'] if message['time']]
     last = max([day for day in days + [entry['end'] for entry in history['diary']] if day < today.isoformat()],
                default='')
+    if not last:
+        # No idea when you last talked, every old plan would come up
+        return []
     plans = []
     for fact in history['facts']:
         plan = _plan_date(fact)
-        # Heard before it happened, and it happened since you last talked
-        if plan and fact['date'] < plan.isoformat() and last <= plan.isoformat() < today.isoformat():
-            plans.append(fact['text'])
-    return plans
+        if not plan or not last <= plan.isoformat() < today.isoformat():
+            continue
+        # A date heard on the same day is usually something that already happened
+        if fact['date'] < plan.isoformat() or re.search(r'\btonight\b', fact['text'], re.I):
+            plans.append((plan, fact['text']))
+    return [text for _, text in sorted(plans)[-MOST_FOLLOW_UPS:]]
 
 
 def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
