@@ -13,6 +13,7 @@ dependencies = [
     "ollama>=0.6.5",
     "onnxruntime>=1.32.0",
     "rich>=15.0.0",
+    "sentencepiece>=0.2.3",
     "sounddevice>=0.5.6",
 ]
 
