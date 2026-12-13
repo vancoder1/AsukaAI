@@ -128,7 +128,7 @@ class TTS:
         self._playing = -1
         self._sentence_played = 0
         self._stop = threading.Event()
-        self._read_error: Optional[Exception] = None
+        self._say_error: Optional[Exception] = None
         self._played = threading.Event()
         self._lock = threading.Lock()
         with console.step(f'Loading TTS voice {self.voice}', f'Voice, {self.voice}'):
@@ -200,23 +200,24 @@ class TTS:
             self._playing = -1
             self._sentence_played = 0
             self._played.clear()
-        self._read_error = None
+        self._say_error = None
         sentences = queue.Queue()
-        # Reads the reply on its own, so the next sentence is ready while this one is being made
-        reader = threading.Thread(target=self._read, args=(pieces, sentences), daemon=True)
-        reader.start()
+        # Makes her voice on its own, so the next sentence gets read while this one is said
+        saying = threading.Thread(target=self._say_all, args=(sentences,), daemon=True)
+        saying.start()
         try:
-            while (sentence := self._next(sentences)) is not None:
-                self._say(sentence)
-        except KeyboardInterrupt:
+            for sentence in _sentences(_speakable(_until(pieces, self._stop))):
+                sentences.put(sentence)
+        except BaseException:
             self.stop()
             raise
         finally:
-            # main.py closes the stream of tokens right after, that fails while another thread is in it
-            while reader.is_alive():
-                reader.join(0.1)
-        if self._read_error:
-            raise self._read_error
+            sentences.put(None)
+            # Short waits so Ctrl+C still gets through on Windows
+            while saying.is_alive():
+                saying.join(0.1)
+        if self._say_error:
+            raise self._say_error
         with self._lock:
             if not self._stop.is_set():
                 # Tells the player the reply is over once everything before it has played
@@ -236,24 +237,14 @@ class TTS:
         with self._lock:
             return ' '.join(text for text, _, _ in self._sentences[:self._playing + 1] if text)
 
-    def _read(self, pieces: Iterable[str], sentences: queue.Queue) -> None:
+    def _say_all(self, sentences: queue.Queue) -> None:
         try:
-            for sentence in _sentences(_speakable(_until(pieces, self._stop))):
-                sentences.put(sentence)
+            while (sentence := sentences.get()) is not None:
+                self._say(sentence)
         # Raised again in speak, where it would have come out before
         except Exception as e:
-            self._read_error = e
-        finally:
-            sentences.put(None)
-
-    @staticmethod
-    def _next(sentences: queue.Queue) -> Optional[str]:
-        # Short waits so Ctrl+C still gets through on Windows
-        while True:
-            try:
-                return sentences.get(timeout=0.1)
-            except queue.Empty:
-                pass
+            self._say_error = e
+            self.stop()
 
     def _say(self, sentence: str) -> None:
         with self._lock:
