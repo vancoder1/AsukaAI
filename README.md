@@ -34,7 +34,7 @@ Asuka: Rough day, huh? Tell me what happened.
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
-- **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away.
+- **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. Everything you ever said stays searchable, so she can bring back a small detail from months ago when it fits.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
@@ -204,6 +204,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.max_token_limit` | `4096` | How long the recent messages get before the oldest are moved into her memory |
 | `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she merges facts and lets go of the ones that matter least |
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
+| `llama.embedding_model` | `"embeddinggemma"` | Finds what you said long ago that fits what you say now. Runs on the CPU, about 600 MB. Empty turns it off |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 
 ### Microphone and speakers
@@ -260,8 +261,9 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 - Her memory is in `data/chats/asuka_session.json` and gets saved after every reply.
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
+- Every line you say that moves into her memory is also kept word for word in `data/chats/asuka_session.db`. When you say something, she looks there for the few old lines that fit it best and gets them with your message, so a detail that never made it into the facts isn't lost.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
-- To make her forget everything, delete the file, or rename it to keep a copy.
+- To make her forget everything, delete both files, or rename them to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her. Delete them whenever you like.
 
