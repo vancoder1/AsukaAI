@@ -27,7 +27,7 @@ VOICES_URL = (f'https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/r
 MODEL_DIR = os.path.join(ROOT, 'models', f'pocket-tts-{ENGINE_REVISION[:8]}')
 VOICES_DIR = os.path.join(ROOT, 'models', f'pocket-tts-voices-{VOICES_REVISION[:8]}')
 # Her moods, made for the voices listed here, other voices always sound calm
-MOODS_REVISION = 'main'
+MOODS_REVISION = '65a6e13a8b49cc2fc28b10c5d5642a6fd5b13c63'
 MOODS_URL = f'https://huggingface.co/vancoder1/asuka-voice/resolve/{MOODS_REVISION}'
 MOODS_DIR = os.path.join(ROOT, 'models', f'asuka-voice-{MOODS_REVISION[:8]}')
 VOICES_WITH_MOODS = ['jane']
