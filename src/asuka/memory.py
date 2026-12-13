@@ -344,7 +344,7 @@ def _diary_text(diary: List[Dict[str, Any]]) -> str:
     return '\n'.join(f"{entry_dates(entry)}: {entry['text']}" for entry in diary)
 
 
-def _past(fact: Dict[str, str], today: datetime.date) -> bool:
+def _plan_date(fact: Dict[str, str]) -> Optional[datetime.date]:
     dates = []
     for month, day, year in re.findall(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text']):
         try:
@@ -356,7 +356,26 @@ def _past(fact: Dict[str, str], today: datetime.date) -> bool:
     # often something that happened, like getting a cat
     if re.search(r'\b(tonight|tomorrow)\b', fact['text'], re.I):
         dates.append(datetime.date.fromisoformat(fact['date']) + datetime.timedelta(days=1))
-    return bool(dates) and max(dates) < today
+    return max(dates, default=None)
+
+
+def _past(fact: Dict[str, str], today: datetime.date) -> bool:
+    plan = _plan_date(fact)
+    return plan is not None and plan < today
+
+
+def follow_ups(history: Dict[str, Any], today: datetime.date) -> List[str]:
+    # Only days before today count, so the list stays the same all day and so does Ollama's cache
+    days = [message['time'][:10] for message in history['messages'] if message['time']]
+    last = max([day for day in days + [entry['end'] for entry in history['diary']] if day < today.isoformat()],
+               default='')
+    plans = []
+    for fact in history['facts']:
+        plan = _plan_date(fact)
+        # Heard before it happened, and it happened since you last talked
+        if plan and fact['date'] < plan.isoformat() and last <= plan.isoformat() < today.isoformat():
+            plans.append(fact['text'])
+    return plans
 
 
 def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
@@ -468,4 +487,8 @@ def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date) -
     if history['diary']:
         prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + '\n'.join(
             f"{entry_dates(entry)}: {entry['text']}" for entry in history['diary'])
+    plans = follow_ups(history, today)
+    if plans:
+        prompt += "\n\nThese plans of the user happened since you last talked, ask how they went if you haven't yet:\n"
+        prompt += '\n'.join(plans)
     return prompt
