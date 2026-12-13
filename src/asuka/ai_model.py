@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import sqlite3
 import threading
 from typing import Any, Dict, Generator, List, Optional
 
@@ -43,17 +44,23 @@ PING_GAP = 240
 PRELOAD_KEEP_ALIVE = '1m'
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
+SEARCH_HINT = 'Set llama.embedding_model = "" in config/config.toml to start her without it'
 
 
 def preload(model_name: str, embedding_model: str) -> None:
     try:
         # Without a prompt it only loads the model, another num_ctx would load it again later
         ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
-        if embedding_model:
-            ollama.Client().embed(model=embedding_model, input='', options=archive.OPTIONS, keep_alive=PRELOAD_KEEP_ALIVE)
     # Only a head start, connect() finds out what's wrong and says so
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
         logger.info(f"Couldn't load {model_name} early: {e}")
+        return
+    if not embedding_model:
+        return
+    try:
+        ollama.Client().embed(model=embedding_model, input='', options=archive.OPTIONS, keep_alive=PRELOAD_KEEP_ALIVE)
+    except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+        logger.info(f"Couldn't load {embedding_model} early: {e}")
 
 
 def _pull_model(client: ollama.Client, model_name: str) -> None:
@@ -88,7 +95,7 @@ def _find_model(client: ollama.Client, model_name: str) -> None:
         if re.status_code != 404:
             logger.error(f'Failed to find model {model_name}: {re.error}')
             raise console.Failure(f'Failed to find model {model_name}',
-                                  f'{model_name} has to be a model from https://ollama.com/library')
+                                  'llama.model and llama.embedding_model have to be models from https://ollama.com/library')
         logger.info(f'Model {model_name} not found, attempting to pull it...')
         _pull_model(client, model_name)
 
@@ -167,7 +174,14 @@ class AIModel:
         if not self.embedding_model:
             return None
         _find_model(self.client, self.embedding_model)
-        return archive.Archive(os.path.join(self.history_dir, f'{self.session_id}.db'), self.embedding_model, KEEP_ALIVE)
+        try:
+            found = archive.Archive(os.path.join(self.history_dir, f'{self.session_id}.db'), self.embedding_model,
+                                    KEEP_ALIVE)
+            found.keep_loaded(self.client)
+            return found
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError, sqlite3.Error) as e:
+            logger.error(f'Failed to open old chats with {self.embedding_model}: {e}')
+            raise console.Failure(f'Failed to open old chats with {self.embedding_model}', SEARCH_HINT)
 
     def _messages_for(self, input_text: str, time: Optional[str] = None, recall: str = '') -> List[Dict[str, str]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
@@ -196,8 +210,6 @@ class AIModel:
         with console.step(f'Loading {self.model_name}', self.model_name):
             try:
                 self._cache_prompt()
-                if self.archive:
-                    self.archive.keep_loaded(self.client)
             except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
                 logger.error(f'Failed to load {self.model_name}: {e}')
                 raise console.Failure(f'Failed to load {self.model_name}',
@@ -218,12 +230,17 @@ class AIModel:
                 # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
                 self.ping_client.generate(model=self.model_name, keep_alive=KEEP_ALIVE,
                                           options={'num_ctx': self.context_length})
-                if self.archive:
-                    self.archive.keep_loaded(self.ping_client)
             # A closed client, from close(), comes back as RuntimeError
             except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
                 if not self._closed.is_set():
                     logger.error(f'Failed to keep {self.model_name} loaded: {e}')
+            if not self.archive:
+                continue
+            try:
+                self.archive.keep_loaded(self.ping_client)
+            except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
+                if not self._closed.is_set():
+                    logger.error(f'Failed to keep {self.embedding_model} loaded: {e}')
 
     def heard(self) -> None:
         # Her next reply needs the room, so the memory work has to finish first
@@ -337,8 +354,7 @@ class AIModel:
                 logger.error(f'Failed to read the facts in one exchange, it only goes in the diary: {e}')
                 facts = self.history['facts']
             diary = memory.write_diary(self._upkeep_chat, self.history['diary'], chunk, facts)
-            if self.archive:
-                self.archive.add(chunk)
+            self._archive(chunk)
             # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
             with self._lock:
                 self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
@@ -349,6 +365,15 @@ class AIModel:
             # The smaller size was only for the part that didn't fit
             size = normal_size
         return self._fit_memory() or changed
+
+    def _archive(self, chunk: List[Dict[str, Any]]) -> None:
+        if not self.archive:
+            return
+        try:
+            self.archive.add(chunk)
+        # Only search misses out on this part, the facts and the diary still get it
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError, sqlite3.Error) as e:
+            logger.error(f'Failed to add a part of the chat to the old chats: {e}')
 
     def _fit_memory(self) -> bool:
         facts = memory.merge_facts(self._upkeep_chat, self.history['facts'], self.facts_token_limit)
@@ -369,15 +394,14 @@ class AIModel:
             return ''
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        recall = self._recall(input_text)
-        if self._over_hard_limit(input_text, recall):
+        if self._over_hard_limit(input_text):
             logger.info('Memory is full, catching up before replying...')
             self._waiting = input_text
             console.status.catching_up = True
             try:
                 # A run the user stopped by talking has to end before a new one can start
                 self._wait_for(self._upkeep_thread)
-                if self._over_hard_limit(input_text, recall):
+                if self._over_hard_limit(input_text):
                     self._start_upkeep()
                     self._wait_for(self._upkeep_thread)
             finally:
@@ -385,6 +409,10 @@ class AIModel:
             self._waiting = None
         else:
             self.heard()
+        recall = self._recall(input_text)
+        if self._over_hard_limit(input_text, recall):
+            # No room for it this time
+            recall = ''
         # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
         response = self._chat(self._messages_for(input_text, self._asked_at, recall), stream=True)
