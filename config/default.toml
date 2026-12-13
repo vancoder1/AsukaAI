@@ -19,11 +19,8 @@ max_pause = 2.0
 interrupt_after = 0.1
 
 [tts]
-# en_us or en_gb for a British voice
-language = "en_us"
-# Kokoro or Piper voice, the language above has to match it
-voice = "kokoro_af_heart"
-speed = 1.0
+# One of Kyutai's Pocket TTS voices, a wrong name lists them all
+voice = "jane"
 # A name or part of one as --devices lists it, or its number without quotes, empty for the system default
 speakers = ""
 

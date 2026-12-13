@@ -1,4 +1,5 @@
 import collections
+import queue
 import re
 import threading
 import time
@@ -6,18 +7,15 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Union
 
 import numpy as np
 import sounddevice as sd
-from moonshine_voice import MoonshineError, TextToSpeech, download_tts_assets
 
 from asuka import console
-from asuka.audio import devices
+from asuka.audio import devices, pocket
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-LANGUAGE = config.get('tts.language')
 VOICE = config.get('tts.voice')
-SPEED = config.get('tts.speed')
 SPEAKERS = config.get('tts.speakers')
 
 # Emoji and markdown symbols, the voice would read them out
@@ -26,8 +24,12 @@ UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200
 MAX_ACTION = 200
 # Seconds without a call from the speaker before it counts as gone, like headphones that got turned off
 DEVICE_TIMEOUT = 2.0
-# How fast the voice reads at speed 1, to guess the length of a sentence that isn't fully made yet
-CHARS_PER_SECOND = 15
+# How fast jane reads, to guess the length of a sentence that isn't fully made yet
+CHARS_PER_SECOND = 14
+# A sentence ends at . ! ? or ... with a space after it, or at a new line
+SENTENCE_END = re.compile(r'[.!?\u2026]+["\')]*\s+|\n')
+# A run-on reply still gets spoken in pieces this long, cut at a space
+MAX_SENTENCE = 250
 SPEAKERS_HINT = ('Check that your speakers or headphones are plugged in and turned on\n'
                  'Run with --devices to see the speakers there are')
 
@@ -62,6 +64,35 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
         yield rest
 
 
+def _until(pieces: Iterable[str], stop: threading.Event) -> Iterator[str]:
+    for piece in pieces:
+        if stop.is_set():
+            return
+        yield piece
+
+
+def _sentences(pieces: Iterable[str]) -> Iterator[str]:
+    text = ''
+    for piece in pieces:
+        text += piece
+        while True:
+            end = SENTENCE_END.search(text)
+            if end:
+                cut = end.end()
+            elif len(text) > MAX_SENTENCE:
+                cut = text.rfind(' ', 0, MAX_SENTENCE + 1)
+                if cut <= 0:
+                    cut = MAX_SENTENCE
+            else:
+                break
+            sentence, text = text[:cut].strip(), text[cut:].lstrip()
+            # Nothing to say in "..." on its own
+            if any(char.isalnum() for char in sentence):
+                yield sentence
+    if any(char.isalnum() for char in text):
+        yield text.strip()
+
+
 def _said_part(text: str, played: float) -> str:
     if played >= 1:
         return text
@@ -81,14 +112,10 @@ def _resample(samples: np.ndarray, from_rate: int, to_rate: int) -> np.ndarray:
 class TTS:
     def __init__(self,
                  on_played: Optional[Callable[[np.ndarray, int, float], None]] = None,
-                 language: str = LANGUAGE,
                  voice: str = VOICE,
-                 speed: float = SPEED,
                  speakers: Union[str, int] = SPEAKERS):
         self.on_played = on_played
-        self.language = language
         self.voice = voice
-        self.speed = speed
         self.device = devices.find(speakers, 'output')
         self.first_audio_at: Optional[float] = None
         self._output_rate = 0
@@ -100,42 +127,25 @@ class TTS:
         self._sentences = []
         self._playing = -1
         self._sentence_played = 0
-        self._stopped = False
-        self._cancelling: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self._say_error: Optional[Exception] = None
         self._played = threading.Event()
         self._lock = threading.Lock()
         with console.step(f'Loading TTS voice {self.voice}', f'Voice, {self.voice}'):
             self.engine = self._initialize_engine()
-            self.sample_rate = self._warm_up()
+            self.voice_state = self.engine.load_voice(pocket.voice_path(self.voice))
+            self.sample_rate = self.engine.sample_rate
+            self._warm_up()
         self.player = self._initialize_player()
 
-    def _initialize_engine(self) -> TextToSpeech:
-        self._download_voice()
-        try:
-            return TextToSpeech().language(self.language).voice(self.voice).options({'speed': self.speed}).load()
-        except MoonshineError as e:
-            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
-            raise console.Failure(f'Failed to load TTS voice {self.voice}',
-                                  'Check tts.voice and tts.language in config/config.toml')
-        except OSError as e:
-            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
-            raise console.Failure(f'Failed to load TTS voice {self.voice}')
+    def _initialize_engine(self) -> pocket.PocketTTS:
+        pocket.download(self.voice)
+        return pocket.PocketTTS()
 
-    def _download_voice(self) -> None:
-        try:
-            with console.bar(f'TTS voice {self.voice}', sized=False) as update:
-                download_tts_assets(self.language, voice=self.voice, on_progress=lambda done, _: update(done, 1))
-        except OSError as e:
-            logger.error(f'Failed to download TTS voice {self.voice}: {e}')
-            raise console.Failure(f'Failed to download TTS voice {self.voice}', console.ONLINE_HINT)
-        except (MoonshineError, ValueError) as e:
-            logger.error(f'Failed to load TTS voice {self.voice}: {e}')
-            raise console.Failure(f'Failed to load TTS voice {self.voice}',
-                                  'Check tts.voice and tts.language in config/config.toml')
-
-    def _warm_up(self) -> int:
-        _, sample_rate = self.engine.synthesize('Hello.')
-        return sample_rate
+    def _warm_up(self) -> None:
+        # The first sentence through the models is slow, better here than in her first reply
+        for _ in self.engine.stream('Hello.', self.voice_state, threading.Event()):
+            pass
 
     def _initialize_player(self) -> sd.OutputStream:
         try:
@@ -183,33 +193,33 @@ class TTS:
             self.on_played(outdata[:, 0], self._output_rate, self._output_latency)
 
     def speak(self, pieces: Iterable[str]) -> str:
-        # A cancel that lands after this point would end the new reply instead
-        if self._cancelling:
-            self._cancelling.join()
-        # A reply that got stopped halfway leaves its cancel behind, which would end this one right away
-        self.engine.cancel_stream()
-        self.engine.next_chunk()
         with self._lock:
-            self._stopped = False
+            self._stop.clear()
             self.first_audio_at = None
             self._sentences = []
             self._playing = -1
             self._sentence_played = 0
             self._played.clear()
-        for chunk in self.engine.stream(_speakable(pieces)):
-            if not chunk.samples:
-                continue
-            samples = _resample(np.asarray(chunk.samples, dtype=np.float32), chunk.sample_rate, self.player.samplerate)
-            with self._lock:
-                if self._stopped:
-                    break
-                if chunk.text.strip() or not self._sentences:
-                    self._sentences.append([chunk.text.strip(), 0, False])
-                self._sentences[-1][1] += len(samples)
-                self._sentences[-1][2] = chunk.is_final
-                self._queue.append((samples, len(self._sentences) - 1))
+        self._say_error = None
+        sentences = queue.Queue()
+        # Makes her voice on its own, so the next sentence gets read while this one is said
+        saying = threading.Thread(target=self._say_all, args=(sentences,), daemon=True)
+        saying.start()
+        try:
+            for sentence in _sentences(_speakable(_until(pieces, self._stop))):
+                sentences.put(sentence)
+        except BaseException:
+            self.stop()
+            raise
+        finally:
+            sentences.put(None)
+            # Short waits so Ctrl+C still gets through on Windows
+            while saying.is_alive():
+                saying.join(0.1)
+        if self._say_error:
+            raise self._say_error
         with self._lock:
-            if not self._stopped:
+            if not self._stop.is_set():
                 # Tells the player the reply is over once everything before it has played
                 self._queue.append(None)
         reopened = False
@@ -226,6 +236,31 @@ class TTS:
                 reopened = True
         with self._lock:
             return ' '.join(text for text, _, _ in self._sentences[:self._playing + 1] if text)
+
+    def _say_all(self, sentences: queue.Queue) -> None:
+        try:
+            while (sentence := sentences.get()) is not None:
+                self._say(sentence)
+        # Raised again in speak, where it would have come out before
+        except Exception as e:
+            self._say_error = e
+            self.stop()
+
+    def _say(self, sentence: str) -> None:
+        with self._lock:
+            if self._stop.is_set():
+                return
+            self._sentences.append([sentence, 0, False])
+            index = len(self._sentences) - 1
+        for chunk in self.engine.stream(sentence, self.voice_state, self._stop):
+            samples = _resample(chunk, self.sample_rate, self.player.samplerate)
+            with self._lock:
+                if self._stop.is_set():
+                    return
+                self._sentences[index][1] += len(samples)
+                self._queue.append((samples, index))
+        with self._lock:
+            self._sentences[index][2] = True
 
     def _reopen_player(self) -> bool:
         logger.error('Audio output stopped, opening it again...')
@@ -247,20 +282,14 @@ class TTS:
             if self._sentence_played:
                 text, length, made = self._sentences[self._playing]
                 if not made:
-                    length = max(length, len(text) / CHARS_PER_SECOND / self.speed * self.player.samplerate)
+                    length = max(length, len(text) / CHARS_PER_SECOND * self.player.samplerate)
                 self._sentences[self._playing][0] = _said_part(text, self._sentence_played / length)
                 self._sentence_played = 0
-            self._stopped = True
+            self._stop.set()
             self._queue.clear()
             self._position = 0
             self._played.set()
-        # Cancelling waits for the sentence being synthesized right now, which can take most of a second
-        if not (self._cancelling and self._cancelling.is_alive()):
-            self._cancelling = threading.Thread(target=self.engine.cancel_stream, daemon=True)
-            self._cancelling.start()
 
     def close(self) -> None:
         self.stop()
-        self._cancelling.join()
         self.player.close()
-        self.engine.close()
