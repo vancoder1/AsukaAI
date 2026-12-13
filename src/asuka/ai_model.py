@@ -8,6 +8,7 @@ import httpx
 import ollama
 
 from asuka import ROOT
+from asuka import archive
 from asuka import console
 from asuka import memory
 from asuka.utils import config
@@ -18,6 +19,7 @@ logger = lc.configure_logger(__name__)
 
 LLAMA_MODEL = config.get('llama.model')
 SYSTEM_PROMPT = config.get('llama.system_prompt')
+EMBEDDING_MODEL = config.get('llama.embedding_model')
 HISTORY_DIR = os.path.join(ROOT, config.get('llama.history_dir'))
 SESSION_ID = config.get('llama.session_id')
 MAX_TOKEN_LIMIT = config.get('llama.max_token_limit')
@@ -43,10 +45,12 @@ OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
 
 
-def preload(model_name: str) -> None:
+def preload(model_name: str, embedding_model: str) -> None:
     try:
         # Without a prompt it only loads the model, another num_ctx would load it again later
         ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
+        if embedding_model:
+            ollama.Client().embed(model=embedding_model, input='', options=archive.OPTIONS, keep_alive=PRELOAD_KEEP_ALIVE)
     # Only a head start, connect() finds out what's wrong and says so
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
         logger.info(f"Couldn't load {model_name} early: {e}")
@@ -84,7 +88,7 @@ def _find_model(client: ollama.Client, model_name: str) -> None:
         if re.status_code != 404:
             logger.error(f'Failed to find model {model_name}: {re.error}')
             raise console.Failure(f'Failed to find model {model_name}',
-                                  'llama.model has to be a model from https://ollama.com/library')
+                                  f'{model_name} has to be a model from https://ollama.com/library')
         logger.info(f'Model {model_name} not found, attempting to pull it...')
         _pull_model(client, model_name)
 
@@ -120,7 +124,8 @@ class AIModel:
                  max_token_limit: int = MAX_TOKEN_LIMIT,
                  facts_token_limit: int = FACTS_TOKEN_LIMIT,
                  diary_token_limit: int = DIARY_TOKEN_LIMIT,
-                 context_length: int = CONTEXT_LENGTH):
+                 context_length: int = CONTEXT_LENGTH,
+                 embedding_model: str = EMBEDDING_MODEL):
         self.model_name = model_name
         self.system_prompt = system_prompt
         self.session_id = session_id
@@ -129,11 +134,13 @@ class AIModel:
         self.facts_token_limit = facts_token_limit
         self.diary_token_limit = diary_token_limit
         self.context_length = context_length
+        self.embedding_model = embedding_model
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
         self.upkeep_client = ollama.Client()
         self.ping_client = ollama.Client()
         self.history = memory.load(self.history_path)
+        self.archive = self._initialize_archive()
         logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
         self._asked_at: Optional[str] = None
@@ -156,22 +163,28 @@ class AIModel:
     def _initialize_client(self) -> ollama.Client:
         return connect(self.model_name)
 
-    def _messages_for(self, input_text: str, time: Optional[str] = None) -> List[Dict[str, str]]:
+    def _initialize_archive(self) -> Optional[archive.Archive]:
+        if not self.embedding_model:
+            return None
+        _find_model(self.client, self.embedding_model)
+        return archive.Archive(os.path.join(self.history_dir, f'{self.session_id}.db'), self.embedding_model, KEEP_ALIVE)
+
+    def _messages_for(self, input_text: str, time: Optional[str] = None, recall: str = '') -> List[Dict[str, str]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
         with self._lock:
             system = memory.system_prompt(self.system_prompt, self.history, datetime.date.today())
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
             last = self.history['messages'][-1]['time'] if self.history['messages'] else None
         note = memory.time_note(time, last)
-        return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
+        return messages + [{'role': 'user', 'content': note + recall + f'{self._carried} {input_text}'.strip()}]
 
     def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
               **options: Any) -> Any:
         return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
                                             keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length, **options})
 
-    def _over_hard_limit(self, input_text: str = '') -> bool:
-        messages = self._messages_for(input_text)
+    def _over_hard_limit(self, input_text: str = '', recall: str = '') -> bool:
+        messages = self._messages_for(input_text, recall=recall)
         size = memory.tokens(''.join(message['content'] for message in messages)) + MESSAGE_TOKENS * len(messages)
         return size + REPLY_ROOM > self.context_length
 
@@ -183,6 +196,8 @@ class AIModel:
         with console.step(f'Loading {self.model_name}', self.model_name):
             try:
                 self._cache_prompt()
+                if self.archive:
+                    self.archive.keep_loaded(self.client)
             except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
                 logger.error(f'Failed to load {self.model_name}: {e}')
                 raise console.Failure(f'Failed to load {self.model_name}',
@@ -203,6 +218,8 @@ class AIModel:
                 # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
                 self.ping_client.generate(model=self.model_name, keep_alive=KEEP_ALIVE,
                                           options={'num_ctx': self.context_length})
+                if self.archive:
+                    self.archive.keep_loaded(self.ping_client)
             # A closed client, from close(), comes back as RuntimeError
             except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
                 if not self._closed.is_set():
@@ -320,6 +337,8 @@ class AIModel:
                 logger.error(f'Failed to read the facts in one exchange, it only goes in the diary: {e}')
                 facts = self.history['facts']
             diary = memory.write_diary(self._upkeep_chat, self.history['diary'], chunk, facts)
+            if self.archive:
+                self.archive.add(chunk)
             # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
             with self._lock:
                 self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
@@ -339,15 +358,26 @@ class AIModel:
         self._save(facts=facts, diary=diary)
         return True
 
+    def _recall(self, input_text: str) -> str:
+        if not self.archive:
+            return ''
+        try:
+            return memory.recall_note(self.archive.search(f'{self._carried} {input_text}'))
+        # Not worth missing a reply over, she answers from what's in the prompt
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+            logger.error(f'Failed to search old chats: {e}')
+            return ''
+
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        if self._over_hard_limit(input_text):
+        recall = self._recall(input_text)
+        if self._over_hard_limit(input_text, recall):
             logger.info('Memory is full, catching up before replying...')
             self._waiting = input_text
             console.status.catching_up = True
             try:
                 # A run the user stopped by talking has to end before a new one can start
                 self._wait_for(self._upkeep_thread)
-                if self._over_hard_limit(input_text):
+                if self._over_hard_limit(input_text, recall):
                     self._start_upkeep()
                     self._wait_for(self._upkeep_thread)
             finally:
@@ -357,7 +387,7 @@ class AIModel:
             self.heard()
         # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
-        response = self._chat(self._messages_for(input_text, self._asked_at), stream=True)
+        response = self._chat(self._messages_for(input_text, self._asked_at, recall), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -401,3 +431,5 @@ class AIModel:
             self.client.generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to unload {self.model_name}: {e}')
+        if self.archive:
+            self.archive.close()

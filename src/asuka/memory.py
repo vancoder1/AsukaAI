@@ -461,6 +461,13 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
     return diary
 
 
+def recall_note(lines: List[Tuple[str, str]]) -> str:
+    if not lines:
+        return ''
+    said = ' '.join(f'On {day_name(time[:10])}: "{content}"' if time else f'"{content}"' for time, content in lines)
+    return f'[What the user told you before that might fit, only bring it up if it does: {said}] '
+
+
 def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date) -> str:
     prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.'
     if history['facts']:

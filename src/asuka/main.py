@@ -34,7 +34,7 @@ class ConversationManager:
         self._shown = ''
         # Ollama takes the longest, so it loads the model while the voice loads here
         if not (text_mode and mute):
-            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
+            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL, ai_model.EMBEDDING_MODEL), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
