@@ -80,9 +80,10 @@ MERGE_FACTS_PROMPT = ("Today is {today}. Here is your list of facts about the us
 MERGE_FACTS_SCHEMA = {
     'type': 'object',
     'properties': {
+        # Otherwise it copies out every fact on its own and runs out of room
         'merged': {'type': 'array', 'items': {'type': 'object', 'properties': {
-            'fact': {'type': 'string'},
-            'from': {'type': 'array', 'items': {'type': 'integer'}}}, 'required': ['fact', 'from']}},
+            'from': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 2},
+            'fact': {'type': 'string'}}, 'required': ['from', 'fact']}},
         'dropped': {'type': 'array', 'items': {'type': 'integer'}},
     },
     'required': ['merged', 'dropped'],
