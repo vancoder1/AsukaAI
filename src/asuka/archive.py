@@ -19,7 +19,7 @@ MIN_SCORE = 0.3
 MOST_LINES = 3
 # Ollama's embedding runner falls over on a thousand lines at once
 BATCH = 64
-# On the CPU, the GPU is full with the chat model and swapping it out would cost seconds
+# The GPU is full with the chat model, swapping it out would cost seconds
 OPTIONS = {'num_gpu': 0}
 
 
@@ -29,11 +29,11 @@ class Archive:
         self.model_name = model_name
         self.keep_alive = keep_alive
         self.client = ollama.Client()
-        # Swapped in one go, so a search from another thread never sees lines without their vectors
+        # Swapped in one go so a search never sees half an add
         self._index = self._initialize_index()
 
     def _open(self) -> contextlib.closing:
-        # Only open while in use, a start that fails halfway would keep the file locked on Windows
+        # Closed after each use, an open file stays locked on Windows
         return contextlib.closing(sqlite3.connect(self.path))
 
     def _initialize_index(self) -> Tuple[List[Tuple[str, str]], np.ndarray]:
@@ -83,8 +83,14 @@ class Archive:
         if not lines or not text.strip():
             return []
         scores = vectors @ self._embed([text], QUERY_PREFIX)[0]
-        best = np.argsort(-scores)[:MOST_LINES]
-        return [lines[index] for index in best if scores[index] >= MIN_SCORE]
+        found = []
+        for index in np.argsort(-scores):
+            if scores[index] < MIN_SCORE or len(found) == MOST_LINES:
+                break
+            # The same hello from every other day would fill all the room
+            if lines[index][1] not in [content for _, content in found]:
+                found.append(lines[index])
+        return found
 
     def keep_loaded(self, client: ollama.Client) -> None:
         client.embed(model=self.model_name, input='', options=OPTIONS, keep_alive=self.keep_alive)
