@@ -231,7 +231,7 @@ She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyut
 
 The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`.
 
-A voice is downloaded the first time you use it, about 7 MB each. If you get the name wrong, the error lists every voice there is.
+A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jane` with her moods. If you get the name wrong, the error lists every voice there is.
 
 `jane` also has moods: happy, teasing, soft, annoyed and flustered. She picks one with a tag like `[teasing]` at the start of a sentence, you never see the tags. Every reply starts calm. The other voices always sound calm. If you rewrote her personality in `config/config.toml`, copy the paragraph about tags from `config/default.toml` into it, without it she has no moods.
 
