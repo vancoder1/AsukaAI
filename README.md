@@ -103,7 +103,7 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
-    - **Pocket TTS** voice, 130 MB
+    - **Pocket TTS** voice and her moods, 190 MB
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
 
@@ -231,7 +231,9 @@ She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyut
 
 The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`.
 
-A voice is downloaded the first time you use it, about 7 MB each. If you get the name wrong, the error lists every voice there is.
+A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jane` with her moods. If you get the name wrong, the error lists every voice there is.
+
+`jane` also has moods: happy, teasing, soft, annoyed and flustered. She picks one with a tag like `[teasing]` at the start of a sentence, you never see the tags. Every reply starts calm. The other voices always sound calm. If you rewrote her personality in `config/config.toml`, copy the paragraph about tags from `config/default.toml` into it, without it she has no moods.
 
 ### Her brain
 
@@ -323,6 +325,7 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 - [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice (CC BY 4.0), run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it (Apache 2.0)
 - The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from (CC BY 4.0)
+- [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI, which read jane's lines in each mood once to make her moods (MIT)
 - [uv](https://github.com/astral-sh/uv) for the install
 
 ## 📬 Contact

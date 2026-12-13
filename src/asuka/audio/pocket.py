@@ -11,6 +11,7 @@ import sentencepiece as spm
 
 from asuka import ROOT
 from asuka import console
+from asuka import mood_tags
 from asuka.utils import logging_config as lc
 from asuka.utils.download import fetch
 
@@ -25,6 +26,11 @@ VOICES_URL = (f'https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/r
               'languages/english_2026-04/embeddings')
 MODEL_DIR = os.path.join(ROOT, 'models', f'pocket-tts-{ENGINE_REVISION[:8]}')
 VOICES_DIR = os.path.join(ROOT, 'models', f'pocket-tts-voices-{VOICES_REVISION[:8]}')
+# Her moods, made for the voices listed here, other voices always sound calm
+MOODS_REVISION = '65a6e13a8b49cc2fc28b10c5d5642a6fd5b13c63'
+MOODS_URL = f'https://huggingface.co/vancoder1/asuka-voice/resolve/{MOODS_REVISION}'
+MOODS_DIR = os.path.join(ROOT, 'models', f'asuka-voice-{MOODS_REVISION[:8]}')
+VOICES_WITH_MOODS = ['jane']
 ENGINE_FILES = ['bundle.json', 'tokenizer.model', 'text_conditioner.onnx', 'flow_lm_main_int8.onnx',
                 'flow_lm_flow_int8.onnx', 'mimi_decoder_int8.onnx']
 VOICES = ['alba', 'anna', 'azelma', 'bill_boerst', 'caro_davy', 'charles', 'cosette', 'daan', 'eponine', 'estelle',
@@ -53,6 +59,10 @@ def voice_path(voice: str) -> str:
     return os.path.join(VOICES_DIR, f'{voice}.safetensors')
 
 
+def mood_path(voice: str, mood: str) -> str:
+    return os.path.join(MOODS_DIR, voice, f'{mood}.safetensors')
+
+
 def download(voice: str) -> None:
     if voice not in VOICES:
         logger.error(f'There is no voice {voice}')
@@ -61,6 +71,9 @@ def download(voice: str) -> None:
     for name in ENGINE_FILES:
         fetch(f'{ENGINE_URL}/{name}', os.path.join(MODEL_DIR, name), f'Pocket TTS {name}')
     fetch(f'{VOICES_URL}/{voice}.safetensors', voice_path(voice), f'TTS voice {voice}')
+    if voice in VOICES_WITH_MOODS:
+        for mood in mood_tags.MOODS:
+            fetch(f'{MOODS_URL}/{voice}/{mood}.safetensors', mood_path(voice, mood), f'TTS voice {voice}, {mood}')
 
 
 def _read_safetensors(path: str) -> Dict[str, np.ndarray]:

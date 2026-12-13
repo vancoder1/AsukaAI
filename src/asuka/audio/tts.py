@@ -3,12 +3,13 @@ import queue
 import re
 import threading
 import time
-from typing import Any, Callable, Iterable, Iterator, Optional, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, Optional, Union
 
 import numpy as np
 import sounddevice as sd
 
 from asuka import console
+from asuka import mood_tags
 from asuka.audio import devices, pocket
 from asuka.utils import config
 from asuka.utils import logging_config as lc
@@ -133,7 +134,7 @@ class TTS:
         self._lock = threading.Lock()
         with console.step(f'Loading TTS voice {self.voice}', f'Voice, {self.voice}'):
             self.engine = self._initialize_engine()
-            self.voice_state = self.engine.load_voice(pocket.voice_path(self.voice))
+            self.voice_states = self._load_voices()
             self.sample_rate = self.engine.sample_rate
             self._warm_up()
         self.player = self._initialize_player()
@@ -142,9 +143,16 @@ class TTS:
         pocket.download(self.voice)
         return pocket.PocketTTS()
 
+    def _load_voices(self) -> Dict[str, Any]:
+        neutral = self.engine.load_voice(pocket.voice_path(self.voice))
+        if self.voice not in pocket.VOICES_WITH_MOODS:
+            return dict.fromkeys(['neutral'] + mood_tags.MOODS, neutral)
+        moods = {mood: self.engine.load_voice(pocket.mood_path(self.voice, mood)) for mood in mood_tags.MOODS}
+        return {'neutral': neutral, **moods}
+
     def _warm_up(self) -> None:
         # The first sentence through the models is slow, better here than in her first reply
-        for _ in self.engine.stream('Hello.', self.voice_state, threading.Event()):
+        for _ in self.engine.stream('Hello.', self.voice_states['neutral'], threading.Event()):
             pass
 
     def _initialize_player(self) -> sd.OutputStream:
@@ -205,9 +213,13 @@ class TTS:
         # Makes her voice on its own, so the next sentence gets read while this one is said
         saying = threading.Thread(target=self._say_all, args=(sentences,), daemon=True)
         saying.start()
+        # Every reply starts calm, a tag changes her mood until the next one
+        mood = 'neutral'
         try:
             for sentence in _sentences(_speakable(_until(pieces, self._stop))):
-                sentences.put(sentence)
+                mood, text = mood_tags.split(sentence, mood)
+                if any(char.isalnum() for char in text):
+                    sentences.put((text, self.voice_states[mood]))
         except BaseException:
             self.stop()
             raise
@@ -240,19 +252,19 @@ class TTS:
     def _say_all(self, sentences: queue.Queue) -> None:
         try:
             while (sentence := sentences.get()) is not None:
-                self._say(sentence)
+                self._say(*sentence)
         # Raised again in speak, where it would have come out before
         except Exception as e:
             self._say_error = e
             self.stop()
 
-    def _say(self, sentence: str) -> None:
+    def _say(self, sentence: str, voice: Dict[str, np.ndarray]) -> None:
         with self._lock:
             if self._stop.is_set():
                 return
             self._sentences.append([sentence, 0, False])
             index = len(self._sentences) - 1
-        for chunk in self.engine.stream(sentence, self.voice_state, self._stop):
+        for chunk in self.engine.stream(sentence, voice, self._stop):
             samples = _resample(chunk, self.sample_rate, self.player.samplerate)
             with self._lock:
                 if self._stop.is_set():

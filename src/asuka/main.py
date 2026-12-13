@@ -11,6 +11,7 @@ from rich.text import Text
 from asuka import ROOT
 from asuka import ai_model
 from asuka import console
+from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -120,15 +121,22 @@ class ConversationManager:
             # Talking stops her memory work, the network call it makes can't hold up the mic
             threading.Thread(target=self.asuka_ai.heard, daemon=True).start()
 
+    # Shows the reply without its mood tags, the voice still gets them
     def _printed(self, tokens: Iterable[str]) -> Generator[str, None, None]:
+        tags = mood_tags.TagFilter()
         for token in tokens:
             if self._interrupted.is_set():
                 return
             if self._first_token_at is None:
                 self._first_token_at = time.time()
-            self._shown += token
-            console.reply_token(token)
+            self._show(tags.feed(token))
             yield token
+        self._show(tags.flush())
+
+    def _show(self, text: str) -> None:
+        if text:
+            self._shown += text
+            console.reply_token(text)
 
     def reply(self, input_text: str, speech_end: float) -> None:
         logger.info(f'YOU: {input_text}')
@@ -148,7 +156,7 @@ class ConversationManager:
                 reply = self.tts.speak(self._printed(tokens))
                 first_audio = self.tts.first_audio_at
             else:
-                reply = ''.join(self._printed(tokens)).strip()
+                reply = mood_tags.strip(''.join(self._printed(tokens))).strip()
                 first_audio = self._first_token_at
         finally:
             self._replying = False
