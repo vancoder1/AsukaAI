@@ -148,7 +148,8 @@ class PocketTTS:
     def _latents(self, text: str, voice: Dict[str, np.ndarray],
                  stop: threading.Event) -> Generator[np.ndarray, None, None]:
         latent_dim = self.bundle['latent_dim']
-        state = self._state(self.bundle['flow_lm_state_manifest'], voice)
+        manifest = self.bundle['flow_lm_state_manifest']
+        state = self._state(manifest, voice)
         tokens = np.array([self.tokenizer.encode(text)], dtype=np.int64)
         text_embeddings = self.text_conditioner.run(None, {'token_ids': tokens})[0]
         self._run_flow_lm_main(state, np.zeros((1, 0, latent_dim), np.float32), text_embeddings)
@@ -156,6 +157,10 @@ class PocketTTS:
         latent = np.full((1, 1, latent_dim), np.nan, np.float32)
         # A voice that never ends its speech stops a couple of seconds past what the text needs
         frame_limit = int(np.ceil((tokens.shape[1] / 3 + 2) * self.bundle['frame_rate']))
+        # Its memory holds the voice, the text and the speech so far, and nothing past the end
+        cache_length = next(entry['shape'][2] for entry in manifest if entry['key'] == 'cache')
+        step = next(entry['input_name'] for entry in manifest if entry['key'] == 'step')
+        frame_limit = min(frame_limit, cache_length - int(state[step][0]))
         frames_after_eos = (3 if len(text.split()) <= 4 else 1) + 2
         eos_at = None
         for frame in range(frame_limit):
