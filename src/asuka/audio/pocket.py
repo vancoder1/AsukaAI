@@ -11,7 +11,10 @@ import sentencepiece as spm
 
 from asuka import ROOT
 from asuka import console
+from asuka.utils import logging_config as lc
 from asuka.utils.download import fetch
+
+logger = lc.configure_logger(__name__)
 
 # Kyutai's Pocket TTS, run the same way as KevinAHM/pocket-tts-onnx
 # Both pinned to a commit, so a change upstream can't change her voice
@@ -50,6 +53,7 @@ def voice_path(voice: str) -> str:
 
 def download(voice: str) -> None:
     if voice not in VOICES:
+        logger.error(f'There is no voice {voice}')
         raise console.Failure(f'There is no voice {voice}',
                               f"Set tts.voice in config/config.toml to one of {', '.join(VOICES)}")
     for name in ENGINE_FILES:
