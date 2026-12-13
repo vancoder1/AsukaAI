@@ -103,7 +103,7 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
-    - **Pocket TTS** voice, 130 MB
+    - **Pocket TTS** voice and her moods, 190 MB
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
 
@@ -233,6 +233,8 @@ The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `ca
 
 A voice is downloaded the first time you use it, about 7 MB each. If you get the name wrong, the error lists every voice there is.
 
+`jane` also has moods: happy, teasing, soft, annoyed and flustered. She picks one with a tag like `[teasing]` at the start of a sentence, you never see the tags. Every reply starts calm. The other voices always sound calm. If you rewrote her personality in `config/config.toml`, copy the paragraph about tags from `config/default.toml` into it, without it she has no moods.
+
 ### Her brain
 
 Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default, Gemma 4 E4B, plays her the best. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
@@ -323,6 +325,7 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 - [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice (CC BY 4.0), run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it (Apache 2.0)
 - The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from (CC BY 4.0)
+- [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI, which read jane's lines in each mood once to make her moods (MIT)
 - [uv](https://github.com/astral-sh/uv) for the install
 
 ## 📬 Contact
