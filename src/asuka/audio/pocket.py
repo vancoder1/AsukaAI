@@ -18,11 +18,13 @@ logger = lc.configure_logger(__name__)
 
 # Kyutai's Pocket TTS, run the same way as KevinAHM/pocket-tts-onnx
 # Both pinned to a commit, so a change upstream can't change her voice
-ENGINE_URL = ('https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/58a6d00cf13d239b6748cb0769f35c580a8f606c/'
-              'onnx/english_2026-04')
-VOICES_URL = ('https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/'
-              '0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_2026-04/embeddings')
-MODEL_DIR = os.path.join(ROOT, 'models', 'pocket-tts-english_2026-04')
+ENGINE_REVISION = '58a6d00cf13d239b6748cb0769f35c580a8f606c'
+VOICES_REVISION = '0fc18535ef60b43603130f82832a2b6dbbe6b04b'
+ENGINE_URL = f'https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/{ENGINE_REVISION}/onnx/english_2026-04'
+VOICES_URL = (f'https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/{VOICES_REVISION}/'
+              'languages/english_2026-04/embeddings')
+MODEL_DIR = os.path.join(ROOT, 'models', f'pocket-tts-{ENGINE_REVISION[:8]}')
+VOICES_DIR = os.path.join(ROOT, 'models', f'pocket-tts-voices-{VOICES_REVISION[:8]}')
 ENGINE_FILES = ['bundle.json', 'tokenizer.model', 'text_conditioner.onnx', 'flow_lm_main_int8.onnx',
                 'flow_lm_flow_int8.onnx', 'mimi_decoder_int8.onnx']
 VOICES = ['alba', 'anna', 'azelma', 'bill_boerst', 'caro_davy', 'charles', 'cosette', 'daan', 'eponine', 'estelle',
@@ -48,7 +50,7 @@ SAFETENSORS_DTYPES = {'F32': np.float32, 'F16': np.float16, 'I64': np.int64, 'BO
 
 
 def voice_path(voice: str) -> str:
-    return os.path.join(MODEL_DIR, 'voices', f'{voice}.safetensors')
+    return os.path.join(VOICES_DIR, f'{voice}.safetensors')
 
 
 def download(voice: str) -> None:
