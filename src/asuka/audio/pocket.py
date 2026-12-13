@@ -31,7 +31,7 @@ VOICES = ['alba', 'anna', 'azelma', 'bill_boerst', 'caro_davy', 'charles', 'cose
           'eve', 'fantine', 'george', 'giovanni', 'jane', 'javert', 'jean', 'juergen', 'lola', 'marius', 'mary',
           'michael', 'paul', 'peter_yearsley', 'rafael', 'stuart_bell', 'vera']
 
-# Lower sounds steadier, Kyutai's own default of 0.7 misreads more words
+# Kyutai's default, the ONNX port's 0.7 misreads more words
 TEMPERATURE = 0.3
 THREADS = 4
 # The model's own sign that the speech is over
@@ -107,7 +107,7 @@ class PocketTTS:
         self.text_conditioner = self._initialize_session('text_conditioner.onnx')
         self.flow_lm_main = self._initialize_session('flow_lm_main_int8.onnx')
         self.flow_lm_flow = self._initialize_session('flow_lm_flow_int8.onnx')
-        # Its memory pool kept 170MB around for little speed, the other models lose a lot more without theirs
+        # Its memory pool held 170MB for little speed, the others need theirs
         self.mimi_decoder = self._initialize_session('mimi_decoder_int8.onnx', memory_pool=False)
         self._rng = np.random.default_rng()
 
