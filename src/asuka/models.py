@@ -39,7 +39,7 @@ def _tts_voice() -> None:
 
 
 def _downloads() -> List[Tuple[str, str, Callable[[], None]]]:
-    return [
+    downloads = [
         (f'Checking {ai_model.LLAMA_MODEL}', ai_model.LLAMA_MODEL, lambda: ai_model.connect(ai_model.LLAMA_MODEL)),
         ('Checking Silero VAD', 'Silero VAD',
          lambda: download.fetch(voice_detector.MODEL_URL, voice_detector.MODEL_PATH, 'Silero VAD model')),
@@ -48,15 +48,20 @@ def _downloads() -> List[Tuple[str, str, Callable[[], None]]]:
         (f'Checking STT model {STT_MODEL}', f'Speech recognition, {STT_MODEL}', _stt_model),
         (f'Checking TTS voice {TTS_VOICE}', f'Voice, {TTS_VOICE}', _tts_voice),
     ]
+    if ai_model.EMBEDDING_MODEL:
+        downloads.insert(1, (f'Checking {ai_model.EMBEDDING_MODEL}', ai_model.EMBEDDING_MODEL,
+                             lambda: ai_model.connect(ai_model.EMBEDDING_MODEL)))
+    return downloads
 
 
 def download_all() -> bool:
     downloads = _downloads()
     # Without Ollama the speech models can still be got now, the language model on the first start
     if ollama_service.is_local() and not ollama_service.is_installed() and not ollama_service.answers():
-        logger.warning(f"Ollama isn't installed, so {ai_model.LLAMA_MODEL} gets downloaded on the first start "
+        models = [model for model in (ai_model.LLAMA_MODEL, ai_model.EMBEDDING_MODEL) if model]
+        logger.warning(f"Ollama isn't installed, so {' and '.join(models)} will download on the first start "
                        f'after you install it from https://ollama.com/download')
-        downloads = downloads[1:]
+        downloads = [item for item in downloads if item[1] not in models]
     failed = []
     for text, done, fetch in downloads:
         try:
