@@ -34,7 +34,7 @@ Asuka: Rough day, huh? Tell me what happened.
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
-- **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. Everything you ever said stays searchable, so she can bring back a small detail from months ago when it fits.
+- **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. From now on everything you say stays searchable, so she can bring back a small detail from months ago when it fits.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
@@ -100,8 +100,9 @@ You don't need Python. The installer gets one by itself and doesn't change any P
 
     It installs [uv](https://docs.astral.sh/uv/) if you don't have it. uv uses a Python 3.12 you already have or downloads its own into your user folder, and puts everything else into a `.venv` folder inside the project. Running it again is safe.
 
-    Then it downloads everything she needs, about 7 GB, with a progress bar for each:
+    Then it downloads everything she needs, about 7.5 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
+    - **EmbeddingGemma** through Ollama, for searching your old chats, 620 MB
     - **Moonshine** speech recognition model, 260 MB
     - **Kokoro** voice, about 100 MB
     - **Smart Turn**, 9 MB
