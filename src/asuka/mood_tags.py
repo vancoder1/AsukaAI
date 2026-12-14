@@ -58,6 +58,11 @@ def _mood_words(text: str) -> List[Tuple[int, int, str]]:
     return found
 
 
+def is_mood_word(text: str) -> bool:
+    found = WORD.fullmatch(text)
+    return bool(found) and found.group(2).lower() in MOODS
+
+
 def strip(text: str) -> str:
     text = TAG.sub('', text)
     for start, end, _ in reversed(_mood_words(text)):

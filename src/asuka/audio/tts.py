@@ -76,8 +76,13 @@ def _sentences(pieces: Iterable[str]) -> Iterator[str]:
     text = ''
     for piece in pieces:
         text += piece
+        searched = 0
         while True:
-            end = SENTENCE_END.search(text)
+            end = SENTENCE_END.search(text, searched)
+            # "Soft. Hey" stays one sentence, so the mood is used and not read out
+            if end and mood_tags.is_mood_word(text[:end.end()].strip()):
+                searched = end.end()
+                continue
             if end:
                 cut = end.end()
             elif len(text) > MAX_SENTENCE:
