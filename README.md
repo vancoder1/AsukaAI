@@ -44,11 +44,12 @@ The installer sets up everything else, downloads her models and asks whether to 
 
 ## 🌟 Features
 
-- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all.
+- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather does if you give her your city.
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
+- **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
@@ -235,6 +236,8 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she lets go of the facts that matter least |
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
+| `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty for none, see [Her senses](#her-senses) |
+| `senses.desktop` | `true` | Lets her see the app in front, what's playing and when you're away from the computer |
 
 ### Microphone and speakers
 
@@ -291,6 +294,25 @@ A `\` at the end of a line joins it with the next one. Keep the replies short, s
 
 A new personality shows fully in a new `--session`. In an old one her recent replies are still in the old voice, and they pull her back to it until they move into her memory.
 
+### Her senses
+
+Before each of your messages she gets a short note of what changed around you since the last one, and only brings it up when it fits:
+
+- **Weather**: With `senses.city` set, she checks the weather there every half hour. Add the state or country after a comma when there's more than one city with that name. `--setup` asks for it too.
+- **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
+- **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
+- **What's playing**: The song or video and who it's by.
+- **Away and back**: When nobody touched the keyboard or mouse for 10 minutes, and how long you've been at the computer without a break.
+- **Battery**: When the laptop is running on battery and getting low.
+
+How much she can see depends on the system:
+
+- **Windows**: Everything.
+- **macOS**: The app in front without its window title. For the music she asks Spotify and Music, macOS asks you once to allow that.
+- **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The time away needs `xprintidle` or GNOME, the music needs `playerctl`. Without them she just doesn't know those.
+
+`senses.desktop = false` turns off everything but the weather and holidays.
+
 ## 🧠 Memory
 
 - Her memory is in `data/chats/asuka_session.json` and gets saved after every reply.
@@ -300,7 +322,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her. Delete them whenever you like.
-- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. Other than that, the internet is only used to install, update and download models.
+- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com).
 
 ## 🩺 Troubleshooting
 
