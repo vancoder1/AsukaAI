@@ -85,8 +85,8 @@ LEAST_SCHEMA = {
     'properties': {'matters_least': {'type': 'array', 'items': {'type': 'integer'}, 'maxItems': 10}},
     'required': ['matters_least'],
 }
-# Trimming never picks these, losing a name or an allergy is worse than losing anything else
-PINNED = re.compile(r"\b(?:name|named)\b|\bcalled [A-Z]|[Aa]llerg")
+# Dropped last when trimming, forgetting their name or an allergy is the worst
+PINNED = re.compile(r"\bname is\b|\bnames are\b|\bgoes by\b|nickname|\bbe called\b|allerg", re.I)
 MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Here are its oldest entries:\n{entries}\n\n"
                       "Write them as one shorter entry in at most 4 plain sentences. Keep what matters most about the "
                       "user: what happened to them, what they did and what you talked about, with real dates where "
@@ -408,7 +408,7 @@ def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict
     today = datetime.date.today()
     # Still too long, so plans that are over go first, then the facts heard about longest ago
     while facts and tokens(_facts_text(facts)) > limit:
-        # Only names and allergies left, then even those have to go for the prompt to fit
+        # Only pinned facts left, so one of those has to go
         candidates = [fact for fact in facts if not PINNED.search(fact['text'])] or facts
         oldest = min(candidates, key=lambda fact: (not _past(fact, today), fact['date']))
         logger.info(f"Dropped fact: {oldest['text']}")
