@@ -30,6 +30,10 @@ def parse(keys: str) -> Tuple[int, int]:
         code = user32.VkKeyScanW(ord(key))
         if code == -1:
             raise ValueError(f"{key} isn't on this keyboard")
+        # The high byte is what has to be held for it, like shift for !
+        for bit, name in ((0x1, 'shift'), (0x2, 'ctrl'), (0x4, 'alt')):
+            if code >> 8 & bit:
+                modifiers |= MODIFIERS[name]
         return modifiers, code & 0xff
     if key[:1] == 'f' and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
         return modifiers, VK_F1 + int(key[1:]) - 1
