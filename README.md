@@ -302,7 +302,7 @@ Before each of your messages she gets a short note of what changed around you si
 - **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
 - **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
 - **What's playing**: The song or video and who it's by.
-- **Breaks**: How long you've been at the computer without a break, once it's over two hours. Ten minutes without touching the keyboard or mouse counts as a break, and so does the computer sleeping.
+- **Breaks**: How long you've been at the computer without a break, once it's over two hours. Ten minutes without touching the keyboard or mouse or talking to her counts as a break, and so does the computer sleeping that long. She's told once you've had one.
 - **Battery**: When the laptop is running on battery and getting low.
 - **Your screen**: When you ask her to look, like "look at this", "check this out" or "what's on my screen", she gets a picture of your main screen with that message. It needs a model that can see pictures, like the default one, with others she says she can't see it. The picture isn't kept, only that she saw it. In text mode her own window is in the picture too, so move it aside first.
 
