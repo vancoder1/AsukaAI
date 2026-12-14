@@ -60,6 +60,12 @@ uv run --locked asuka --download || (
     echo [WARNING] Some downloads didn't finish, the first start will try again
 )
 
+:: They open the old console window, Windows Terminal can't hide in the tray
+echo Adding Asuka to the Start menu...
+uv run --locked python -c "from asuka import tray; tray.add_to_start_menu()" || (
+    echo [WARNING] Failed to add Asuka to the Start menu, start.bat still works
+)
+
 echo Installation complete! Run start.bat to launch
 echo To pick her microphone, speakers, voice or model first, run start.bat --setup
 

@@ -66,6 +66,7 @@ class STT(TranscriptEventListener):
         self.interrupt_after = interrupt_after
         self.device = devices.find(microphone, 'input')
         self.started_at = 0.0
+        self.muted = False
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
         self._voiced = 0
@@ -176,6 +177,8 @@ class STT(TranscriptEventListener):
     # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
+        if self.muted:
+            audio = np.zeros_like(audio)
         if len(audio):
             console.status.hear(float(np.sqrt(np.mean(audio ** 2))))
         voiced = False
@@ -289,7 +292,8 @@ class STT(TranscriptEventListener):
             self._recent.clear()
             console.status.heard = ''
             console.status.waiting = False
-        if text:
+        # Half a sentence from before the mic got muted
+        if text and not self.muted:
             self.on_turn(text, speech_start, speech_end)
 
     def close(self) -> None:
