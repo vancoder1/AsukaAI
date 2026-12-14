@@ -1,4 +1,5 @@
-from typing import Any, Callable, Dict, List, Union
+import json
+from typing import Any, Callable, Dict, Union
 
 import httpx
 import ollama
@@ -22,7 +23,7 @@ def _ask(question: str, current: Any, check: Callable[[str], Any]) -> Any:
         try:
             return check(answer)
         except ValueError as e:
-            console.window.print(str(e), style='warn')
+            console.window.print(str(e), style='warn', markup=False)
 
 
 def _device(kind: str) -> Callable[[str], Union[str, int]]:
@@ -34,7 +35,8 @@ def _device(kind: str) -> Callable[[str], Union[str, int]]:
             name = devices.name_of(int(answer), kind)
             if name is None:
                 raise ValueError(f'There is no {devices.WORDS[kind]} number {answer} in the list')
-            return name
+            # Two of the same mic share a name, then only the number tells them apart
+            return name if devices.find(name, kind) == int(answer) else int(answer)
         try:
             devices.find(answer, kind)
         except console.Failure as e:
@@ -49,12 +51,12 @@ def _voice(answer: str) -> str:
     return answer
 
 
-def _installed_models() -> List[str]:
+def _installed_models() -> str:
     try:
-        return [model.model for model in ollama.Client().list().models]
+        return ', '.join(model.model for model in ollama.Client().list().models) or 'none yet'
     except (ConnectionError, httpx.HTTPError) as e:
         logger.error(f'Failed to list Ollama models: {e}')
-        return []
+        return 'Ollama is not running'
 
 
 def _show_choices() -> None:
@@ -65,8 +67,7 @@ def _show_choices() -> None:
     console.window.print(Text.assemble(('Voices  ', 'bold'), ', '.join(pocket.VOICES),
                                        (f"\n        {', '.join(pocket.VOICES_WITH_MOODS)} has her moods, "
                                         'the others always sound calm', 'dim')))
-    models = _installed_models()
-    console.window.print(Text.assemble(('Models  ', 'bold'), ', '.join(models) or 'Ollama is not running',
+    console.window.print(Text.assemble(('Models  ', 'bold'), _installed_models(),
                                        ('\n        or any other from ollama.com/library, it gets pulled on start',
                                         'dim')))
     console.window.print()
@@ -83,13 +84,13 @@ def _changes() -> Dict[str, Any]:
 
 
 def run() -> bool:
-    console.window.print('A number or a name from the lists, default for the system default, '
+    console.window.print('A number or a name from the lists, default for the system mic or speakers, '
                          'Enter keeps what is in brackets', style='asuka')
     console.window.print()
-    _show_choices()
     try:
+        _show_choices()
         changes = _changes()
-    except EOFError:
+    except (EOFError, KeyboardInterrupt):
         console.window.print('\nNothing saved')
         return False
     if not changes:
@@ -100,6 +101,10 @@ def run() -> bool:
     # Reading it back came out different, so it gets changed by hand instead
     except ValueError as e:
         logger.error(f'Failed to save config/config.toml: {e}')
+        console.window.print('Put these in it by hand, each under its section:', markup=False)
+        for key, value in changes.items():
+            section, name = key.split('.')
+            console.window.print(f'  [{section}] {name} = {json.dumps(value, ensure_ascii=False)}', markup=False)
         return False
     console.window.print('Saved to config/config.toml, she uses it from her next start', style='ok')
     return True
