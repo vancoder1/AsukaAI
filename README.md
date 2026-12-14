@@ -200,7 +200,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
 | `llama.session_id` | `"asuka_session"` | Name of the memory file in that folder |
 | `llama.max_token_limit` | `4096` | How long the recent messages get before the oldest are moved into her memory |
-| `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she merges facts and lets go of the ones that matter least |
+| `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she lets go of the facts that matter least |
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 

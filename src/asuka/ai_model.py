@@ -332,7 +332,7 @@ class AIModel:
         return self._fit_memory() or changed
 
     def _fit_memory(self) -> bool:
-        facts = memory.merge_facts(self._upkeep_chat, self.history['facts'], self.facts_token_limit)
+        facts = memory.trim_facts(self._upkeep_chat, self.history['facts'], self.facts_token_limit)
         diary = memory.roll_up_diary(self._upkeep_chat, self.history['diary'], self.diary_token_limit)
         if facts == self.history['facts'] and diary == self.history['diary']:
             return False
