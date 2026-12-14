@@ -178,6 +178,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
+| `--check` | She says back what she heard instead of answering, to check the mic and speakers. Ollama and her memory aren't used |
 | `--download` | Download everything she needs and exit, the installer runs this |
 | `--verbose` | Show the full log in the window, not only warnings and errors |
 
@@ -281,7 +282,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 - **`Failed to connect to Ollama`**: She starts Ollama herself when it's installed on this computer. If that fails too, start the Ollama app, or `ollama serve` on Linux, then start Asuka again. When Linux runs Ollama as a service, she leaves it to you: `sudo systemctl start ollama`. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address, she won't try to start that one.
 - **`Failed to open the microphone`**: No microphone was found or access to it is blocked. On Windows, allow desktop apps under *Settings > Privacy & security > Microphone*. On macOS, allow your terminal app under *System Settings > Privacy & Security > Microphone*. `--text` works without one.
-- **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers).
+- **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers). `--check` has her say back what she heard, so you can tell the mic, the speech recognition and the speakers apart from her brain.
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.

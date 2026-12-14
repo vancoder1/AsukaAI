@@ -22,8 +22,24 @@ PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libpo
                   'Text mode with --mute works without it')
 
 
+# Says back what she heard, so Ollama and her memory stay out of --check
+class Repeater:
+    def stream(self, input_text: str) -> Generator[str, None, None]:
+        yield f'You said: {input_text}'
+
+    def heard(self) -> None:
+        pass
+
+    def remember(self, input_text: str, reply: Optional[str]) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 class ConversationManager:
-    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None):
+    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None,
+                 check: bool = False):
         self.text_mode = text_mode
         self.mute = mute
         self.session_id = session_id or ai_model.SESSION_ID
@@ -34,12 +50,12 @@ class ConversationManager:
         self._first_token_at: Optional[float] = None
         self._shown = ''
         # Ollama takes the longest, so it loads the model while the voice loads here
-        if not (text_mode and mute):
+        if not ((text_mode and mute) or check):
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.tts = None if mute else self._initialize_tts()
-        self.asuka_ai = self._initialize_ai_model()
+        self.asuka_ai = Repeater() if check else self._initialize_ai_model()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
@@ -199,6 +215,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
+    parser.add_argument('--check', action='store_true', help='Say back what she hears, to check the mic and speakers')
     return parser.parse_args()
 
 
@@ -234,11 +251,14 @@ def main() -> None:
     if sys.platform == 'win32':
         from asuka.utils import power
         power.stop_throttling()
-    _print_header(args.session or ai_model.SESSION_ID)
+    if args.check:
+        console.window.print('Checking the mic and speakers, she says back what she hears', style='asuka')
+    else:
+        _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
     try:
-        manager = ConversationManager(args.text, args.mute, args.session)
+        manager = ConversationManager(args.text, args.mute, args.session, args.check)
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
