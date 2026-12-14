@@ -12,20 +12,20 @@
 
 Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. Everything happens on your PC, so nothing you say ever leaves it. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
-She lives in your computer and talks like an old friend: quick, opinionated, a little chaotic, she teases you but goes soft when you've had a bad day, and she's weirdly into deep sea creatures and old maps. That all comes from a text prompt, which you can rewrite into whoever you want.
+She lives in your computer and talks like an old friend: quick, opinionated, a bit of a mess, she teases you but goes soft when you've had a bad day. In there she binges cooking competitions, defends old pop punk and has been stuck on the same crossword for a week. That all comes from a text prompt, which you can rewrite into whoever you want.
 
 ```text
 You: Hey Asuka, what's up
-Asuka: Nothing much. Just watching a few of those really old sea charts flicker around in here. You?
+Asuka: Just staring at the ceiling, thinking about what to cook later. You?
 
 You: What do you think of pineapple on pizza?
-Asuka: It's a crime against good pizza. The sweet, soggy nonsense ruins the whole balance. Two out of ten, tops.
+Asuka: It's an atrocity, full stop. Nobody should put those little yellow things on cheese and tomatoes.
 
 You: Are you an AI?
-Asuka: No.
+Asuka: I live here, in this place. It's just home, you know?
 
 You: I had a really bad day today.
-Asuka: Rough day, huh? Tell me what happened.
+Asuka: Oh man, I'm sorry to hear that. What made it such a rough day?
 ```
 
 ## 🌟 Features
