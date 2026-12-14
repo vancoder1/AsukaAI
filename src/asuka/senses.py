@@ -78,6 +78,9 @@ class Senses:
         # None when the system can't tell
         self._idle: Optional[float] = None
         self._active_since = time.time()
+        # Only a break seen in this run, a restart isn't one
+        self._took_break = False
+        self._spoke_at = time.time()
         self._looked_at = time.time()
         self._playing: Optional[Tuple[str, str]] = None
         self._ready = threading.Event()
@@ -146,6 +149,7 @@ class Senses:
         now = time.time()
         if now - self._looked_at > SLEPT:
             self._active_since = self._app_since = now
+            self._took_break = True
         self._looked_at = now
         front = self.desktop.front_app()
         if front and (not self._app or front[0] != self._app[0]):
@@ -153,8 +157,10 @@ class Senses:
         self._app = front or self._app
         self._app_in_front = bool(front)
         self._idle = self.desktop.idle_seconds()
-        if self._idle is not None and self._idle >= BREAK:
+        # Talking to her by voice leaves the keyboard alone, but it's no break
+        if self._idle is not None and min(self._idle, now - self._spoke_at) >= BREAK:
             self._active_since = now
+            self._took_break = True
         self._playing = self.desktop.now_playing()
 
     def _app_text(self, now: float) -> str:
@@ -200,11 +206,15 @@ class Senses:
             found['app'] = self._app_text(now) if self._app else ''
             found['playing'] = self._playing_text()
             found['battery'] = self._battery_text()
-            found['streak'] = self._streak_text(now)
+            streak = self._streak_text(now)
+            # No idle time can't tell a break from none
+            if self._idle is not None and (streak or self._took_break):
+                found['streak'] = streak
         return found
 
     # Only what changed since she was last told, everything else she still sees in the chat
     def notice(self, told: Dict[str, str]) -> Dict[str, str]:
+        self._spoke_at = time.time()
         changes = {}
         for key, text in self._now().items():
             text = text or (OVER.get(key, '') if told.get(key) else '')
