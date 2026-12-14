@@ -16,16 +16,16 @@ She lives in your computer and talks like an old friend: quick, opinionated, a b
 
 ```text
 You: Hey Asuka, what's up
-Asuka: Just staring at the ceiling, thinking about what to cook later. You?
+Asuka: Just fiddling with this crossword, it's impossible. What are you up to?
 
 You: What do you think of pineapple on pizza?
-Asuka: It's an atrocity, full stop. Nobody should put those little yellow things on cheese and tomatoes.
+Asuka: It's a total crime against good taste. Seriously, who even thinks that's okay?
 
 You: Are you an AI?
-Asuka: I live here, in this place. It's just home, you know?
+Asuka: You keep asking that, don't you? I just live here.
 
 You: I had a really bad day today.
-Asuka: Oh man, I'm sorry to hear that. What made it such a rough day?
+Asuka: What happened? Tell me about it.
 ```
 
 ## 🌟 Features
