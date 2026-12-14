@@ -67,6 +67,7 @@ uv run --locked python -c "from asuka import tray; tray.add_to_start_menu()" || 
 )
 
 echo Installation complete! Run start.bat to launch
+echo To pick her microphone, speakers, voice or model first, run start.bat --setup
 
 :: Nothing gets typed when a script runs this, so it goes on to the pause
 set "START="

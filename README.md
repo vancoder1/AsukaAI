@@ -192,6 +192,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
+| `--setup` | Pick her microphone, speakers, voice and model by answering a few questions, then exit |
 | `--check` | She says back what she heard instead of answering, to check the mic and speakers. Ollama and her memory aren't used |
 | `--download` | Download everything she needs and exit, the installer runs this |
 | `--hidden` | Start with the window hidden in the tray, Windows only |
@@ -237,7 +238,12 @@ Everything you leave out keeps its default, and updates never touch this file. A
 
 ### Microphone and speakers
 
-She uses the system's default devices. To pick others, list them first:
+She uses the system's default devices. The quickest way to pick others, and her voice and model too, is to answer a few questions:
+
+- **Windows**: `.\start.bat --setup`
+- **Linux and macOS**: `./start.sh --setup`
+
+It saves your answers to `config/config.toml` and leaves the rest of that file alone. To do it by hand instead, list the devices first:
 
 - **Windows**: `.\start.bat --devices`
 - **Linux and macOS**: `./start.sh --devices`

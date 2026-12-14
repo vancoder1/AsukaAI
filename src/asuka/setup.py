@@ -1,0 +1,110 @@
+import json
+from typing import Any, Callable, Dict, Union
+
+import httpx
+import ollama
+from rich.text import Text
+
+from asuka import console
+from asuka.audio import devices
+from asuka.audio import pocket
+from asuka.utils import config
+from asuka.utils import logging_config as lc
+
+logger = lc.configure_logger(__name__)
+
+
+def _ask(question: str, current: Any, check: Callable[[str], Any]) -> Any:
+    while True:
+        shown = current if current != '' else 'system default'
+        answer = console.window.input(Text.assemble((question, 'bold'), (f' [{shown}]: ', 'dim'))).strip()
+        if not answer:
+            return current
+        try:
+            return check(answer)
+        except ValueError as e:
+            console.window.print(str(e), style='warn', markup=False)
+
+
+def _device(kind: str) -> Callable[[str], Union[str, int]]:
+    def check(answer: str) -> Union[str, int]:
+        if answer.lower() == 'default':
+            return ''
+        # A name keeps working when the numbers move around after plugging something in
+        if answer.isdigit():
+            name = devices.name_of(int(answer), kind)
+            if name is None:
+                raise ValueError(f'There is no {devices.WORDS[kind]} number {answer} in the list')
+            # Two of the same mic share a name, then only the number tells them apart
+            return name if devices.find(name, kind) == int(answer) else int(answer)
+        try:
+            devices.find(answer, kind)
+        except console.Failure as e:
+            raise ValueError(e.hint)
+        return answer
+    return check
+
+
+def _voice(answer: str) -> str:
+    if answer not in pocket.VOICES:
+        raise ValueError(f"There's no voice {answer}, pick one from the list")
+    return answer
+
+
+def _installed_models() -> str:
+    try:
+        return ', '.join(model.model for model in ollama.Client().list().models) or 'none yet'
+    except (ConnectionError, httpx.HTTPError) as e:
+        logger.error(f'Failed to list Ollama models: {e}')
+        return 'Ollama is not running'
+
+
+def _show_choices() -> None:
+    console.window.print(devices.table('Microphones', 'input'))
+    console.window.print()
+    console.window.print(devices.table('Speakers', 'output'))
+    console.window.print()
+    console.window.print(Text.assemble(('Voices  ', 'bold'), ', '.join(pocket.VOICES),
+                                       (f"\n        {', '.join(pocket.VOICES_WITH_MOODS)} has her moods, "
+                                        'the others always sound calm', 'dim')))
+    console.window.print(Text.assemble(('Models  ', 'bold'), _installed_models(),
+                                       ('\n        or any other from ollama.com/library, it gets pulled on start',
+                                        'dim')))
+    console.window.print()
+
+
+def _changes() -> Dict[str, Any]:
+    answers = {
+        'stt.microphone': _ask('Microphone', config.get('stt.microphone'), _device('input')),
+        'tts.speakers': _ask('Speakers', config.get('tts.speakers'), _device('output')),
+        'tts.voice': _ask('Voice', config.get('tts.voice'), _voice),
+        'llama.model': _ask('Model', config.get('llama.model'), str),
+    }
+    return {key: value for key, value in answers.items() if value != config.get(key)}
+
+
+def run() -> bool:
+    console.window.print('A number or a name from the lists, default for the system mic or speakers, '
+                         'Enter keeps what is in brackets', style='asuka')
+    console.window.print()
+    try:
+        _show_choices()
+        changes = _changes()
+    except (EOFError, KeyboardInterrupt):
+        console.window.print('\nNothing saved')
+        return False
+    if not changes:
+        console.window.print('Nothing changed')
+        return True
+    try:
+        config.save(changes)
+    # Reading it back came out different, so it gets changed by hand instead
+    except ValueError as e:
+        logger.error(f'Failed to save config/config.toml: {e}')
+        console.window.print('Put these in it by hand, each under its section:', markup=False)
+        for key, value in changes.items():
+            section, name = key.split('.')
+            console.window.print(f'  [{section}] {name} = {json.dumps(value, ensure_ascii=False)}', markup=False)
+        return False
+    console.window.print('Saved to config/config.toml, she uses it from her next start', style='ok')
+    return True
