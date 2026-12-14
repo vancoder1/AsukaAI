@@ -148,7 +148,7 @@ def save(path: str, history: Dict[str, Any]) -> None:
     os.replace(temp_path, path)
 
 
-# Two copies on one chat would each save over what the other one remembered, the lock goes when the process does
+# Two copies on one chat would save over each other
 def lock(path: str) -> Optional[IO[str]]:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     file = open(path, 'a')
@@ -157,7 +157,8 @@ def lock(path: str) -> Optional[IO[str]]:
             msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    # What a lock held by someone else raises, on Windows and on the rest
+    except (PermissionError, BlockingIOError):
         file.close()
         return None
     return file
