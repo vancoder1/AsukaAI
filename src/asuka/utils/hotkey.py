@@ -16,7 +16,6 @@ WM_QUIT = 0x0012
 PM_NOREMOVE = 0
 
 user32 = ctypes.WinDLL('user32', use_last_error=True)
-kernel32 = ctypes.WinDLL('kernel32')
 
 
 def parse(keys: str) -> Tuple[int, int]:
@@ -56,10 +55,10 @@ class Hotkey:
     def _listen(self) -> None:
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_NOREMOVE)
-        self._thread_id = kernel32.GetCurrentThreadId()
+        self._thread_id = threading.get_native_id()
         self.registered = bool(user32.RegisterHotKey(None, 1, self.modifiers, self.key))
         if not self.registered:
-            logger.error(f'Failed to set the hotkey {self.keys}: error {ctypes.get_last_error()}')
+            logger.error(f'Failed to set the hotkey {self.keys}: {ctypes.FormatError(ctypes.get_last_error())}')
         self._ready.set()
         if not self.registered:
             return
