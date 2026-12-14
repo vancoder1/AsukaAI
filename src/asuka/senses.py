@@ -11,6 +11,7 @@ import psutil
 
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import screen
 from asuka.utils import weather
 
 logger = lc.configure_logger(__name__)
@@ -203,6 +204,13 @@ class Senses:
             if text and text != told.get(key):
                 changes[key] = text
         return changes
+
+    # Only when asked, a picture with every message would slow her down
+    def look(self, input_text: str) -> Optional[bytes]:
+        if not self.desktop or not screen.wanted(input_text):
+            return None
+        logger.info('Looking at the screen...')
+        return screen.capture()
 
     def _holiday(self, today: datetime.date) -> str:
         for ahead in range(HOLIDAY_DAYS + 1):

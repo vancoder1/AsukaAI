@@ -2,7 +2,7 @@ import datetime
 import json
 import os
 import threading
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import httpx
 import ollama
@@ -40,6 +40,8 @@ KEEP_ALIVE = '10m'
 PING_GAP = 240
 # A start that fails after the early load leaves the model loaded only this long
 PRELOAD_KEEP_ALIVE = '1m'
+# Kept with the message in place of the picture, so later she knows she saw it
+SHOWN = 'They showed you their screen'
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
 
@@ -160,8 +162,8 @@ class AIModel:
     def _initialize_client(self) -> ollama.Client:
         return connect(self.model_name)
 
-    def _messages_for(self, input_text: str, time: Optional[str] = None,
-                      sensed: Optional[Dict[str, str]] = None) -> List[Dict[str, str]]:
+    def _messages_for(self, input_text: str, time: Optional[str] = None, sensed: Optional[Dict[str, str]] = None,
+                      shot: Optional[bytes] = None) -> List[Dict[str, Any]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
         today = datetime.date.today()
         surroundings = self.senses.about(today) if self.senses else ''
@@ -170,7 +172,11 @@ class AIModel:
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
             last = self.history['messages'][-1]['time'] if self.history['messages'] else None
         note = memory.time_note(time, last) + memory.sensed_note(sensed or {})
-        return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
+        asked = {'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}
+        # The picture isn't kept, so only this one message gets read again next time
+        if shot:
+            asked['images'] = [shot]
+        return messages + [asked]
 
     def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
               **options: Any) -> Any:
@@ -364,8 +370,8 @@ class AIModel:
             self.heard()
         # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
-        self._sensed = self._notice()
-        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed), stream=True)
+        self._sensed, shot = self._notice(input_text)
+        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed, shot), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -376,15 +382,18 @@ class AIModel:
             # Closing the request is what makes Ollama stop generating
             response.close()
 
-    def _notice(self) -> Dict[str, str]:
+    def _notice(self, input_text: str) -> Tuple[Dict[str, str], Optional[bytes]]:
         if not self.senses:
-            return {}
+            return {}, None
         with self._lock:
             told = memory.told(self.history)
         sensed = self.senses.notice(told)
+        shot = self.senses.look(input_text)
+        if shot:
+            sensed['screen'] = SHOWN
         if sensed:
             logger.info(f'Noticed: {memory.sensed_note(sensed).strip()}')
-        return sensed
+        return sensed, shot
 
     def remember(self, input_text: str, reply: str) -> None:
         input_text = f'{self._carried} {input_text}'.strip()
