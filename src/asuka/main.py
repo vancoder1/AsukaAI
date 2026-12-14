@@ -77,7 +77,9 @@ class ConversationManager:
     def run(self) -> None:
         if self.stt:
             self.stt.start()
-            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if self.hotkey and self.hotkey.start() else ''
+            if self.hotkey and not self.hotkey.start():
+                self.hotkey = None
+            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if self.hotkey else ''
             logger.info('Listening, just start talking')
             # With --verbose the log line above is already in the window
             if not console.verbose:
@@ -92,7 +94,10 @@ class ConversationManager:
                     return
                 self.reply(input_text, time.time())
             else:
-                self.reply(*self._next_turn())
+                text, speech_end = self._next_turn()
+                # Said just before the mic got muted
+                if not self.stt.muted:
+                    self.reply(text, speech_end)
 
     def _read_typed_input(self) -> str:
         while True:
