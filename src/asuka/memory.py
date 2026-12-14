@@ -85,6 +85,8 @@ LEAST_SCHEMA = {
     'properties': {'matters_least': {'type': 'array', 'items': {'type': 'integer'}, 'maxItems': 10}},
     'required': ['matters_least'],
 }
+# Trimming never picks these, losing a name or an allergy is worse than losing anything else
+PINNED = re.compile(r"\b(?:name|named)\b|\bcalled [A-Z]|[Aa]llerg")
 MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Here are its oldest entries:\n{entries}\n\n"
                       "Write them as one shorter entry in at most 4 plain sentences. Keep what matters most about the "
                       "user: what happened to them, what they did and what you talked about, with real dates where "
@@ -392,7 +394,7 @@ def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
     for number in least:
         if tokens(_facts_text([fact for index, fact in enumerate(facts) if index not in gone])) <= limit:
             break
-        if 1 <= number <= len(facts) and number - 1 not in gone:
+        if 1 <= number <= len(facts) and number - 1 not in gone and not PINNED.search(facts[number - 1]['text']):
             logger.info(f"Dropped fact: {facts[number - 1]['text']}")
             gone.add(number - 1)
     return [fact for index, fact in enumerate(facts) if index not in gone]
@@ -406,7 +408,9 @@ def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict
     today = datetime.date.today()
     # Still too long, so plans that are over go first, then the facts heard about longest ago
     while facts and tokens(_facts_text(facts)) > limit:
-        oldest = min(facts, key=lambda fact: (not _past(fact, today), fact['date']))
+        # Only names and allergies left, then even those have to go for the prompt to fit
+        candidates = [fact for fact in facts if not PINNED.search(fact['text'])] or facts
+        oldest = min(candidates, key=lambda fact: (not _past(fact, today), fact['date']))
         logger.info(f"Dropped fact: {oldest['text']}")
         facts = [fact for fact in facts if fact is not oldest]
     return facts
