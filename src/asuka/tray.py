@@ -105,11 +105,9 @@ class Tray:
         user32.ShowWindow(self.window, SW_HIDE if self.hidden else SW_RESTORE)
         if not self.hidden:
             user32.SetForegroundWindow(self.window)
-        self.icon.update_menu()
 
     def _toggle_mic(self) -> None:
         self.manager.toggle_mic()
-        self.icon.update_menu()
 
     def _open_settings(self) -> None:
         if not os.path.exists(USER_CONFIG):
@@ -123,7 +121,6 @@ class Tray:
             os.remove(STARTUP_LINK)
         else:
             self._add_to_startup()
-        self.icon.update_menu()
 
     def _add_to_startup(self) -> None:
         start = os.path.join(ROOT, 'start.bat')
