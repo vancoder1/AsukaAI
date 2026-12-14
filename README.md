@@ -49,7 +49,7 @@ The installer sets up everything else, downloads her models and asks whether to 
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
-- **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits.
+- **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits. Ask her to look and she sees your screen.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
@@ -237,7 +237,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 | `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty for none, see [Her senses](#her-senses) |
-| `senses.desktop` | `true` | Lets her see the app in front, what's playing and how long you've been at the computer |
+| `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer and your screen when you ask |
 
 ### Microphone and speakers
 
@@ -304,12 +304,13 @@ Before each of your messages she gets a short note of what changed around you si
 - **What's playing**: The song or video and who it's by.
 - **Breaks**: How long you've been at the computer without a break, once it's over two hours. Ten minutes without touching the keyboard or mouse counts as a break, and so does the computer sleeping.
 - **Battery**: When the laptop is running on battery and getting low.
+- **Your screen**: When you ask her to look, like "look at this", "check this out" or "what's on my screen", she gets a picture of your main screen with that message. The picture isn't kept, only that she saw it. In text mode her own window is in the picture too, so move it aside first.
 
 How much she can see depends on the system:
 
 - **Windows**: Everything.
-- **macOS**: The app in front without its window title. For the music she asks Spotify and Music, macOS asks you once to allow that.
-- **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The breaks need `xprintidle` or GNOME, the music needs `playerctl`. Without them she just doesn't know those.
+- **macOS**: The app in front without its window title. For the screen, macOS asks you once to give your terminal Screen Recording. For the music she asks Spotify and Music, macOS asks you once to allow that.
+- **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The breaks need `xprintidle` or GNOME, the music needs `playerctl`. The screen works on X11 only. Without them she just doesn't know those.
 
 `senses.desktop = false` turns off everything but the weather and holidays.
 

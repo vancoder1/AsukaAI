@@ -83,5 +83,5 @@ context_length = 8192
 [senses]
 # Your city for the weather and holidays, like Springfield, Illinois, empty for none
 city = ""
-# Lets her see the app in front, what's playing and how long you've been at the computer
+# Lets her see the app in front, what's playing, your breaks and your screen when you ask
 desktop = true
