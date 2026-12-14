@@ -60,6 +60,7 @@ class Status:
         self.speaking = False
         self.remembering = False
         self.catching_up = False
+        self.muted = False
 
     def hear(self, level: float) -> None:
         self.level = max(level, self.level * METER_FALL)
@@ -72,6 +73,8 @@ class Status:
     def line(self, spinner: Spinner) -> Any:
         if self.catching_up:
             return self._spinning(spinner, 'catching up on memory…')
+        if self.muted:
+            return Text.assemble(('● ', 'warn'), ('mic muted', 'dim'))
         if self.speaking:
             return Text.assemble(('● ', 'asuka'), ('speaking', 'dim'))
         if self.thinking:
@@ -244,6 +247,10 @@ def listen() -> None:
     with _lock:
         _view.listening = True
     _redraw()
+
+
+def is_listening() -> bool:
+    return _view.listening
 
 
 def stop() -> None:
