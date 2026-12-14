@@ -58,8 +58,10 @@ def _holidays_for(place: Dict[str, Any]) -> Optional[holidays.HolidayBase]:
         return None
     # Unofficial ones like Halloween and Valentine's Day are the ones people talk about
     categories = set(country.supported_categories) & {'public', 'optional', 'unofficial'}
-    return holidays.country_holidays(place['country_code'], subdiv=country.subdivisions_aliases.get(place.get('admin1')),
-                                     categories=categories, language='en_US')
+    # The names are in the country's own language, like Bayern, so the code goes first
+    code = place.get('region_code')
+    region = code if code in country.subdivisions else country.subdivisions_aliases.get(place.get('admin1'))
+    return holidays.country_holidays(place['country_code'], subdiv=region, categories=categories, language='en_US')
 
 
 class Senses:

@@ -40,8 +40,9 @@ def find_me() -> Dict[str, Any]:
     # A limit or an address it can't place still comes back as 200
     if found.get('error') or not found.get('country_code'):
         raise ValueError(found.get('reason', 'no country in the answer'))
-    return {'name': found['city'], 'admin1': found['region'], 'country': found['country_name'],
-            'country_code': found['country_code'], 'latitude': found['latitude'], 'longitude': found['longitude']}
+    return {'name': found['city'], 'admin1': found['region'], 'region_code': found.get('region_code'),
+            'country': found['country_name'], 'country_code': found['country_code'], 'latitude': found['latitude'],
+            'longitude': found['longitude']}
 
 
 def place_name(place: Dict[str, Any]) -> str:
