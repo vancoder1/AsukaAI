@@ -80,7 +80,7 @@ def _sentences(pieces: Iterable[str]) -> Iterator[str]:
         while True:
             end = SENTENCE_END.search(text, searched)
             # "Soft. Hey" stays one sentence, so the mood is used and not read out
-            if end and mood_tags.is_mood_word(text[:end.end()].strip()):
+            if end and mood_tags.is_mood_word(text[:end.end()]):
                 searched = end.end()
                 continue
             if end:
@@ -92,6 +92,7 @@ def _sentences(pieces: Iterable[str]) -> Iterator[str]:
             else:
                 break
             sentence, text = text[:cut].strip(), text[cut:].lstrip()
+            searched = 0
             # Nothing to say in "..." on its own
             if any(char.isalnum() for char in sentence):
                 yield sentence
