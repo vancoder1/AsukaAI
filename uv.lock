@@ -51,7 +51,6 @@ dependencies = [
     { name = "rich" },
     { name = "sentencepiece" },
     { name = "sounddevice" },
-    { name = "winrt-windows-foundation", marker = "sys_platform == 'win32'" },
     { name = "winrt-windows-media-control", marker = "sys_platform == 'win32'" },
 ]
 
@@ -70,7 +69,6 @@ requires-dist = [
     { name = "rich", specifier = ">=15.0.0" },
     { name = "sentencepiece", specifier = ">=0.2.3" },
     { name = "sounddevice", specifier = ">=0.5.6" },
-    { name = "winrt-windows-foundation", marker = "sys_platform == 'win32'", specifier = ">=4!10.0.28000.3231" },
     { name = "winrt-windows-media-control", marker = "sys_platform == 'win32'", specifier = ">=4!10.0.28000.3231" },
 ]
 
