@@ -33,7 +33,8 @@ HOLIDAY_DAYS = 14
 # Longer titles are mostly file paths and lists of tabs
 TITLE_LENGTH = 80
 # Said once when it's over, so she doesn't think it still goes on
-OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again'}
+OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again',
+        'streak': 'They took a break'}
 NOTES_RULE = ("The notes in square brackets at the start of the user's messages are what you notice around you, like "
               "the time, the weather or what's on their screen, not what they said. Bring one up only when it fits, "
               "the way a friend in the same room would.")
