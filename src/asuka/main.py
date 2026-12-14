@@ -12,6 +12,7 @@ from asuka import ROOT
 from asuka import ai_model
 from asuka import console
 from asuka import mood_tags
+from asuka.utils import config
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -20,6 +21,7 @@ logger = lc.configure_logger(__name__)
 LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')
+MUTE_HOTKEY = config.get('stt.mute_hotkey')
 
 
 class ConversationManager:
@@ -38,6 +40,7 @@ class ConversationManager:
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
+        self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = self._initialize_ai_model()
 
@@ -59,6 +62,14 @@ class ConversationManager:
             raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
         return stt.STT(self._on_turn, self._on_speech)
 
+    def _initialize_hotkey(self) -> Any:
+        from asuka.utils import hotkey
+        try:
+            return hotkey.Hotkey(MUTE_HOTKEY, self.toggle_mic)
+        except ValueError as e:
+            logger.error(f'Failed to read stt.mute_hotkey: {e}')
+            raise console.Failure('Failed to read stt.mute_hotkey', 'Write it like ctrl+alt+m or f9')
+
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
         return ai_model.AIModel(session_id=self.session_id)
@@ -66,10 +77,11 @@ class ConversationManager:
     def run(self) -> None:
         if self.stt:
             self.stt.start()
+            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if self.hotkey and self.hotkey.start() else ''
             logger.info('Listening, just start talking')
             # With --verbose the log line above is already in the window
             if not console.verbose:
-                console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
+                console.window.print(f'Listening, just start talking. {muting}Ctrl+C to quit', style='asuka')
             console.listen()
         else:
             console.window.print('Type to her and press Enter, exit to quit', style='asuka')
@@ -181,9 +193,19 @@ class ConversationManager:
         if self.tts:
             self.tts.stop()
 
+    def toggle_mic(self) -> None:
+        self.stt.muted = not self.stt.muted
+        console.status.muted = self.stt.muted
+        logger.info('Microphone muted' if self.stt.muted else 'Microphone on')
+        # Muted because someone walked in, so she stops talking too
+        if self.stt.muted:
+            self.interrupt()
+
     def close(self) -> None:
         self.interrupt()
         console.stop()
+        if self.hotkey:
+            self.hotkey.close()
         if self.stt:
             self.stt.close()
         if self.tts:
