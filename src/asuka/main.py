@@ -4,7 +4,7 @@ import queue
 import sys
 import threading
 import time
-from typing import Any, Generator, Iterable, Optional, Tuple
+from typing import IO, Any, Generator, Iterable, Optional, Tuple
 
 from rich.text import Text
 
@@ -46,6 +46,8 @@ class ConversationManager:
         self.text_mode = text_mode
         self.mute = mute
         self.session_id = session_id or ai_model.SESSION_ID
+        # --check never opens the chat, so it works next to her
+        self.session_lock = None if check else self._initialize_lock()
         self.turns = queue.Queue()
         self._interrupted = threading.Event()
         self._replying = False
@@ -60,6 +62,14 @@ class ConversationManager:
         self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
+
+    def _initialize_lock(self) -> IO[str]:
+        session_lock = memory.lock(os.path.join(ai_model.HISTORY_DIR, f'{self.session_id}.lock'))
+        if not session_lock:
+            logger.error(f"Failed to start, Asuka is already running with session '{self.session_id}'")
+            raise console.Failure(f"Failed to start, Asuka is already running with session '{self.session_id}'",
+                                  'Close her other window first')
+        return session_lock
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
@@ -248,6 +258,8 @@ class ConversationManager:
         if self.tts:
             self.tts.close()
         self.asuka_ai.close()
+        if self.session_lock:
+            self.session_lock.close()
 
 
 def parse_args() -> argparse.Namespace:
