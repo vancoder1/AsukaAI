@@ -249,6 +249,10 @@ def listen() -> None:
     _redraw()
 
 
+def is_listening() -> bool:
+    return _view.listening
+
+
 def stop() -> None:
     with _lock:
         _view.listening = False

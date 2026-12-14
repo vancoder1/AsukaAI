@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.5.5",
     "ollama>=0.6.5",
     "onnxruntime>=1.32.0",
+    "pystray>=0.19.5 ; sys_platform == 'win32'",
     "rich>=15.0.0",
     "sentencepiece>=0.2.3",
     "sounddevice>=0.5.6",

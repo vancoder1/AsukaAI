@@ -28,7 +28,11 @@ echo Starting Asuka...
 uv run --locked asuka %*
 if %errorlevel% neq 0 (
     echo [ERROR] Asuka stopped, see above
+    goto end
 )
+
+:: Started with Windows, nobody is there to press a key
+echo %* | find "--hidden" >nul && exit
 
 :end
 pause

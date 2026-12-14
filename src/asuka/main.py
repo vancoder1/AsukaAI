@@ -218,6 +218,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--text', action='store_true', help='Type to Asuka instead of talking')
     parser.add_argument('--mute', action='store_true', help="Don't speak the replies out loud")
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
+    parser.add_argument('--hidden', action='store_true', help='Start with the window hidden in the tray, Windows only')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
@@ -232,6 +233,13 @@ def _show_devices() -> None:
         console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), LOG_FILE)
         sys.exit(1)
     devices.show()
+
+
+def _start_tray(hidden: bool) -> Any:
+    from asuka import tray
+    icon = tray.Tray(hidden)
+    icon.start()
+    return icon
 
 
 def _print_header(session_id: str) -> None:
@@ -259,14 +267,20 @@ def main() -> None:
     _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
+    # Text mode needs the window to type in
+    icon = _start_tray(args.hidden) if sys.platform == 'win32' and not args.text else None
     try:
         manager = ConversationManager(args.text, args.mute, args.session)
+        if icon:
+            icon.manager = manager
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
     except (ConnectionError, RuntimeError) as e:
         failure = e
     finally:
+        if icon:
+            icon.close()
         if manager:
             with console.step('Saying goodbye', ''):
                 manager.close()
