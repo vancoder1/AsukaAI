@@ -35,4 +35,6 @@ if %errorlevel% neq 0 (
 echo %* | find "--hidden" >nul && exit
 
 :end
+:: Hidden, a killed run would wait here forever without a window
+echo %* | find "--hidden" >nul && (timeout /t 300 & exit)
 pause
