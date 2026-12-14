@@ -81,7 +81,8 @@ LEAST_PROMPT = ("Here is your list of facts about the user:\n{facts}\n\n"
                 "remember, least first. Their name, family, friends, pets, home, work, health and allergies matter most.")
 LEAST_SCHEMA = {
     'type': 'object',
-    'properties': {'matters_least': {'type': 'array', 'items': {'type': 'integer'}}},
+    # Otherwise it can repeat a number until it runs out of room
+    'properties': {'matters_least': {'type': 'array', 'items': {'type': 'integer'}, 'maxItems': 10}},
     'required': ['matters_least'],
 }
 MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Here are its oldest entries:\n{entries}\n\n"
