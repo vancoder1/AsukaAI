@@ -285,6 +285,9 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
     changed = 0
     for item in changes['facts']:
         text = item['fact'].strip()
+        # An empty one would wipe the fact it replaces
+        if not text:
+            continue
         number = item['replaces']
         if number is not None and 1 <= number <= len(facts):
             if kept[number - 1] and _same(text, kept[number - 1]['text']):
