@@ -81,7 +81,7 @@ diary_token_limit = 800
 context_length = 8192
 
 [senses]
-# Your city for the weather and holidays, like Springfield, Illinois, empty for none. Only the city goes online
+# Your city for the weather and holidays, like Springfield, Illinois, empty for none
 city = ""
-# Lets her see the app in front, what's playing and when you're away from the computer, it stays on your computer
+# Lets her see the app in front, what's playing and how long you've been at the computer
 desktop = true

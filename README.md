@@ -237,7 +237,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 | `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty for none, see [Her senses](#her-senses) |
-| `senses.desktop` | `true` | Lets her see the app in front, what's playing and when you're away from the computer |
+| `senses.desktop` | `true` | Lets her see the app in front, what's playing and how long you've been at the computer |
 
 ### Microphone and speakers
 
@@ -302,14 +302,14 @@ Before each of your messages she gets a short note of what changed around you si
 - **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
 - **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
 - **What's playing**: The song or video and who it's by.
-- **Away and back**: When nobody touched the keyboard or mouse for 10 minutes, and how long you've been at the computer without a break.
+- **Breaks**: How long you've been at the computer without a break, once it's over two hours. Ten minutes without touching the keyboard or mouse counts as a break, and so does the computer sleeping.
 - **Battery**: When the laptop is running on battery and getting low.
 
 How much she can see depends on the system:
 
 - **Windows**: Everything.
 - **macOS**: The app in front without its window title. For the music she asks Spotify and Music, macOS asks you once to allow that.
-- **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The time away needs `xprintidle` or GNOME, the music needs `playerctl`. Without them she just doesn't know those.
+- **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The breaks need `xprintidle` or GNOME, the music needs `playerctl`. Without them she just doesn't know those.
 
 `senses.desktop = false` turns off everything but the weather and holidays.
 
@@ -321,8 +321,8 @@ How much she can see depends on the system:
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
-- `logs/` has a log for each day, with everything you said to her. Delete them whenever you like.
-- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com).
+- `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
+- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com).
 
 ## 🩺 Troubleshooting
 
