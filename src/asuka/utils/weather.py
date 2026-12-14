@@ -37,6 +37,9 @@ def find_me() -> Dict[str, Any]:
     response = httpx.get(LOCATION_URL, headers={'User-Agent': 'AsukaAI'}, timeout=10)
     response.raise_for_status()
     found = response.json()
+    # A limit or an address it can't place still comes back as 200
+    if found.get('error') or not found.get('country_code'):
+        raise ValueError(found.get('reason', 'no country in the answer'))
     return {'name': found['city'], 'admin1': found['region'], 'country': found['country_name'],
             'country_code': found['country_code'], 'latitude': found['latitude'], 'longitude': found['longitude']}
 

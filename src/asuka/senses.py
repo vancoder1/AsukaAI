@@ -100,7 +100,7 @@ class Senses:
     def _watch(self) -> None:
         next_weather = 0.0
         while True:
-            if self.city.lower() != 'none' and time.time() >= next_weather:
+            if self.city != 'none' and time.time() >= next_weather:
                 next_weather = time.time() + (WEATHER_GAP if self._check_weather() else RETRY_GAP)
             self._ready.set()
             if self.desktop:
@@ -120,12 +120,12 @@ class Senses:
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             # Once, not every minute while offline
             if str(e) != self._weather_error:
-                logger.error(f'Failed to check the weather: {e}')
+                logger.error(f'Failed to check the weather: {e}. Set your city with --setup, or none for no weather')
             self._weather_error = str(e)
             return False
 
     def _find_place(self) -> Optional[Dict[str, Any]]:
-        if self.city:
+        if self.city not in ('', 'auto'):
             place = weather.find_city(self.city)
             if not place:
                 logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
