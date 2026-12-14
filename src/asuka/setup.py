@@ -54,6 +54,8 @@ def _voice(answer: str) -> str:
 
 def _city(answer: str) -> str:
     if answer.lower() == 'none':
+        return 'none'
+    if answer.lower() == 'auto':
         return ''
     try:
         place = weather.find_city(answer)
@@ -86,8 +88,8 @@ def _show_choices() -> None:
                                        ('\n        or any other from ollama.com/library, it gets pulled on start',
                                         'dim')))
     console.window.print(Text.assemble(('City    ', 'bold'), 'like Springfield, Illinois, for the weather and holidays, '
-                                       'none for no city', ('\n        only the city goes online, to open-meteo.com',
-                                                            'dim')))
+                                       'auto to guess it, none for no weather',
+                                       ('\n        auto asks ipapi.co where your internet address is', 'dim')))
     console.window.print()
 
 
@@ -97,7 +99,7 @@ def _changes() -> Dict[str, Any]:
         'tts.speakers': _ask('Speakers', config.get('tts.speakers'), _device('output')),
         'tts.voice': _ask('Voice', config.get('tts.voice'), _voice),
         'llama.model': _ask('Model', config.get('llama.model'), str),
-        'senses.city': _ask('City for the weather', config.get('senses.city'), _city, 'none'),
+        'senses.city': _ask('City for the weather', config.get('senses.city'), _city, 'auto'),
     }
     return {key: value for key, value in answers.items() if value != config.get(key)}
 

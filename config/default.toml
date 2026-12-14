@@ -81,7 +81,7 @@ diary_token_limit = 800
 context_length = 8192
 
 [senses]
-# Your city for the weather and holidays, like Springfield, Illinois, empty for none
+# Your city for the weather and holidays, empty guesses it from your internet address, none for no weather
 city = ""
 # Lets her see the app in front, what's playing, your breaks and your screen when you ask
 desktop = true

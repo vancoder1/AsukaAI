@@ -100,7 +100,7 @@ class Senses:
     def _watch(self) -> None:
         next_weather = 0.0
         while True:
-            if self.city and time.time() >= next_weather:
+            if self.city.lower() != 'none' and time.time() >= next_weather:
                 next_weather = time.time() + (WEATHER_GAP if self._check_weather() else RETRY_GAP)
             self._ready.set()
             if self.desktop:
@@ -125,13 +125,19 @@ class Senses:
             return False
 
     def _find_place(self) -> Optional[Dict[str, Any]]:
-        place = weather.find_city(self.city)
-        if not place:
-            logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
-            # It won't be found next time either
-            self.city = ''
-            return None
-        logger.info(f'Weather and holidays for {weather.place_name(place)}')
+        if self.city:
+            place = weather.find_city(self.city)
+            if not place:
+                logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
+                # It won't be found next time either
+                self.city = 'none'
+                return None
+            logger.info(f'Weather and holidays for {weather.place_name(place)}')
+        else:
+            place = weather.find_me()
+            # Shown in the window, a wrong guess is easy to miss otherwise
+            logger.warning(f'Weather and holidays for {weather.place_name(place)}, guessed from your internet address. '
+                           'If that is wrong, set your city with --setup')
         self.holidays = _holidays_for(place)
         return place
 
