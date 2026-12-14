@@ -178,6 +178,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
+| `--setup` | Pick her microphone, speakers, voice and model by answering a few questions, then exit |
 | `--download` | Download everything she needs and exit, the installer runs this |
 | `--verbose` | Show the full log in the window, not only warnings and errors |
 
@@ -220,7 +221,12 @@ Everything you leave out keeps its default, and updates never touch this file. A
 
 ### Microphone and speakers
 
-She uses the system's default devices. To pick others, list them first:
+She uses the system's default devices. The quickest way to pick others, and her voice and model too, is to answer a few questions:
+
+- **Windows**: `.\start.bat --setup`
+- **Linux and macOS**: `./start.sh --setup`
+
+It saves your answers to `config/config.toml` and leaves the rest of that file alone. To do it by hand instead, list the devices first:
 
 - **Windows**: `.\start.bat --devices`
 - **Linux and macOS**: `./start.sh --devices`
