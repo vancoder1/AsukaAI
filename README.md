@@ -276,6 +276,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her. Delete them whenever you like.
+- None of it leaves your computer. The internet is only used to download a model she doesn't have yet, and what you say only goes to Ollama, which runs here unless you point `OLLAMA_HOST` at another computer.
 
 ## 🩺 Troubleshooting
 
