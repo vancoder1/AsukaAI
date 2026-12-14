@@ -28,7 +28,7 @@ SW_HIDE = 0
 SW_RESTORE = 9
 # Seconds between looks at the status line
 REFRESH = 0.2
-SIZE = 64
+SIZE = 32
 DOTS = {'listening': '#5fd75f', 'hearing you': '#5fd75f', 'mic muted': '#ffd75f'}
 
 user32 = ctypes.WinDLL('user32')
@@ -45,12 +45,15 @@ class Tray:
         self.icon = self._initialize_icon()
 
     def _initialize_images(self) -> Dict[str, Image.Image]:
-        base = Image.open(ICON).convert('RGBA').resize((SIZE, SIZE))
+        base = Image.open(ICON)
+        # Picks the drawing made for small sizes instead of shrinking the big one
+        base.size = (SIZE, SIZE)
+        base = base.convert('RGBA')
         images = {'': base}
         for state, color in DOTS.items():
             image = base.copy()
             ImageDraw.Draw(image).ellipse((SIZE * 5 // 8, SIZE * 5 // 8, SIZE - 1, SIZE - 1), fill=color,
-                                          outline='white', width=4)
+                                          outline='white', width=2)
             images[state] = image
         return images
 
