@@ -11,6 +11,7 @@ from rich.text import Text
 from asuka import ROOT
 from asuka import ai_model
 from asuka import console
+from asuka import memory
 from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
@@ -88,15 +89,30 @@ class ConversationManager:
                 console.window.print('Listening, just start talking. Ctrl+C to quit', style='asuka')
             console.listen()
         else:
-            console.window.print('Type to her and press Enter, exit to quit', style='asuka')
+            console.window.print('Type to her and press Enter, /memory to see what she remembers, exit to quit',
+                                 style='asuka')
         while True:
             if self.text_mode:
                 input_text = self._read_typed_input()
                 if input_text.lower() == 'exit':
                     return
+                if input_text.lower() == '/memory':
+                    self._show_memory()
+                    continue
                 self.reply(input_text, time.time())
             else:
                 self.reply(*self._next_turn())
+
+    def _show_memory(self) -> None:
+        history = self.asuka_ai.history
+        facts = [fact['text'] for fact in history['facts']]
+        diary = [f"{memory.entry_dates(entry)}: {entry['text']}" for entry in history['diary']]
+        for title, lines in (('What she knows about you', facts), ('Her diary', diary)):
+            console.window.print(f'{title}:', style='asuka')
+            for line in lines or ['Nothing yet.']:
+                console.window.print(Text(f'- {line}'))
+        # The newest messages only go into the facts and the diary once there are too many
+        console.window.print(Text(f"Plus the last {len(history['messages'])} messages, not sorted into these yet", 'dim'))
 
     def _read_typed_input(self) -> str:
         while True:

@@ -168,7 +168,7 @@ The last line shows what she's doing right now:
 - **Windows**: `.\start.bat --text`
 - **Linux and macOS**: `./start.sh --text`
 
-Type a message and press Enter, type `exit` to quit. She still talks out loud unless you add `--mute`.
+Type a message and press Enter, type `exit` to quit. She still talks out loud unless you add `--mute`. `/memory` shows what she remembers about you.
 
 ### Command-line options
 
@@ -273,6 +273,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 - Her memory is in `data/chats/asuka_session.json` and gets saved after every reply.
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
+- In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
