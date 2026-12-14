@@ -32,9 +32,9 @@ if %errorlevel% neq 0 (
 )
 
 :: Started with Windows, nobody is there to press a key
-echo %* | find "--hidden" >nul && exit
+echo %* | "%SystemRoot%\System32\find.exe" "--hidden" >nul && exit
 
 :end
 :: Hidden, a killed run would wait here forever without a window
-echo %* | find "--hidden" >nul && (timeout /t 300 & exit)
+echo %* | "%SystemRoot%\System32\find.exe" "--hidden" >nul && (timeout /t 300 & exit)
 pause
