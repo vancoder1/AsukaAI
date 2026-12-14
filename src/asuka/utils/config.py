@@ -1,7 +1,9 @@
 import codecs
+import json
 import os
+import re
 import tomllib
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from asuka import ROOT
 from asuka.utils import logging_config as lc
@@ -9,16 +11,21 @@ from asuka.utils import logging_config as lc
 logger = lc.configure_logger(__name__)
 
 CONFIG_DIR = os.path.join(ROOT, 'config')
+USER_CONFIG = os.path.join(CONFIG_DIR, 'config.toml')
+
+
+def _text(name: str) -> str:
+    with open(os.path.join(CONFIG_DIR, name), 'rb') as file:
+        data = file.read()
+    # Windows PowerShell 5.1 saves files as UTF-16, the rest as UTF-8 with or without a BOM
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode('utf-16')
+    return data.decode('utf-8-sig')
 
 
 def _read(name: str) -> Dict[str, Any]:
-    with open(os.path.join(CONFIG_DIR, name), 'rb') as file:
-        data = file.read()
     try:
-        # Windows PowerShell 5.1 saves files as UTF-16, the rest as UTF-8 with or without a BOM
-        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-            return tomllib.loads(data.decode('utf-16'))
-        return tomllib.loads(data.decode('utf-8-sig'))
+        return tomllib.loads(_text(name))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         logger.error(f'Failed to read config/{name}: {e}')
         raise
@@ -52,3 +59,34 @@ def get(key: str) -> Any:
     for part in key.split('.'):
         value = value[part]
     return value
+
+
+# Changes only these lines of the user's config.toml, so their comments and other settings stay
+def save(changes: Dict[str, Any]) -> None:
+    lines = _text('config.toml').splitlines() if os.path.exists(USER_CONFIG) else []
+    for key, value in changes.items():
+        section, name = key.split('.')
+        _put(lines, section, name, f'{name} = {json.dumps(value, ensure_ascii=False)}')
+    text = '\n'.join(lines) + '\n'
+    # A line that only looked like a header, like one inside a long string, would end up in the wrong place
+    settings = tomllib.loads(text)
+    for key, value in changes.items():
+        section, name = key.split('.')
+        if settings.get(section, {}).get(name) != value:
+            raise ValueError(f'{key} would end up in the wrong place')
+    with open(USER_CONFIG, 'w', encoding='utf-8') as file:
+        file.write(text)
+
+
+def _put(lines: List[str], section: str, name: str, line: str) -> None:
+    headers = [i for i, text in enumerate(lines) if text.strip() == f'[{section}]']
+    if not headers:
+        lines.extend(([''] if lines else []) + [f'[{section}]', line])
+        return
+    start = headers[0] + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].lstrip().startswith('[')), len(lines))
+    for i in range(start, end):
+        if re.match(rf'\s*{name}\s*=', lines[i]):
+            lines[i] = line
+            return
+    lines.insert(start, line)

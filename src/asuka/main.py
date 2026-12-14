@@ -198,6 +198,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--session', help='Chat history to use instead of llama.session_id from the config')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
+    parser.add_argument('--setup', action='store_true', help='Pick her microphone, speakers, voice and model')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
     return parser.parse_args()
 
@@ -212,6 +213,16 @@ def _show_devices() -> None:
     devices.show()
 
 
+def _run_setup() -> bool:
+    try:
+        from asuka import setup
+    except OSError as e:
+        logger.error(f'Failed to load the list of devices: {e}')
+        console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), LOG_FILE)
+        return False
+    return setup.run()
+
+
 def _print_header(session_id: str) -> None:
     header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
     console.window.print(header)
@@ -223,6 +234,8 @@ def main() -> None:
     if args.devices:
         _show_devices()
         return
+    if args.setup:
+        sys.exit(0 if _run_setup() else 1)
     if args.download:
         from asuka import models
         try:

@@ -85,7 +85,11 @@ def find(name: Union[str, int], kind: str) -> Optional[int]:
     return matches[0]['index']
 
 
-def _table(title: str, kind: str) -> Table:
+def name_of(index: int, kind: str) -> Optional[str]:
+    return next((device['name'] for device in _devices(kind) if device['index'] == index), None)
+
+
+def table(title: str, kind: str) -> Table:
     table = Table(title=title, title_justify='left', title_style='bold', box=None, pad_edge=False)
     table.add_column('#', justify='right', style='dim')
     table.add_column('Name')
@@ -98,9 +102,9 @@ def _table(title: str, kind: str) -> Table:
 
 
 def show() -> None:
-    console.window.print(_table('Microphones', 'input'))
+    console.window.print(table('Microphones', 'input'))
     console.window.print()
-    console.window.print(_table('Speakers', 'output'))
+    console.window.print(table('Speakers', 'output'))
     console.window.print()
     console.window.print('Put a name, part of one, or the number without quotes in config/config.toml:\n'
                          '  microphone under [stt], speakers under [tts]', style='dim', markup=False)
