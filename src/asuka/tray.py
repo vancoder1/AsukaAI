@@ -15,15 +15,34 @@ from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
+# From shlobj.h
+CSIDL_PROGRAMS = 0x02
+CSIDL_STARTUP = 0x07
+CSIDL_FLAG_CREATE = 0x8000
+
+
+# OneDrive and IT departments move these, so they don't come from the user folder
+def _folder(csidl: int) -> str:
+    path = ctypes.create_unicode_buffer(260)
+    result = ctypes.windll.shell32.SHGetFolderPathW(None, csidl | CSIDL_FLAG_CREATE, None, 0, path)
+    if result:
+        logger.error(f'Failed to find the folder {csidl:#x}: error {result & 0xffffffff:#x}')
+        raise OSError(f'Failed to find the folder {csidl:#x}')
+    return path.value
+
+
 ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 USER_CONFIG = os.path.join(config.CONFIG_DIR, 'config.toml')
-STARTUP_LINK = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup',
-                            'Asuka.lnk')
+STARTUP_LINK = os.path.join(_folder(CSIDL_STARTUP), 'Asuka.lnk')
+START_MENU_LINK = os.path.join(_folder(CSIDL_PROGRAMS), 'Asuka.lnk')
+START = os.path.join(ROOT, 'start.bat')
 # Windows Terminal only minimizes when asked to hide, the old console window really hides
 CONHOST = os.path.join(os.environ['SystemRoot'], 'System32', 'conhost.exe')
 LINK_SCRIPT = ('$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); '
                '$link.TargetPath = $env:TARGET; $link.Arguments = $env:ARGS; $link.WorkingDirectory = $env:DIR; '
-               '$link.IconLocation = $env:ICON; $link.WindowStyle = 7; $link.Save()')
+               '$link.IconLocation = $env:ICON; $link.WindowStyle = $env:STYLE; $link.Save()')
+SW_SHOWNORMAL = 1
+SW_SHOWMINNOACTIVE = 7
 SW_HIDE = 0
 SW_RESTORE = 9
 # Seconds between looks at the status line
@@ -32,6 +51,21 @@ SIZE = 32
 DOTS = {'listening': '#5fd75f', 'hearing you': '#5fd75f', 'mic muted': '#ffd75f'}
 
 user32 = ctypes.WinDLL('user32')
+
+
+def make_link(path: str, args: str = '', style: int = SW_SHOWNORMAL) -> None:
+    env = dict(os.environ, LINK=path, TARGET=CONHOST, ARGS=f'cmd /c "{START}"{args}', DIR=ROOT, ICON=ICON,
+               STYLE=str(style))
+    try:
+        subprocess.run(['powershell', '-NoProfile', '-Command', LINK_SCRIPT], env=env, check=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"Failed to make the shortcut {path}: {e.stderr.decode(errors='replace')}")
+        raise
+
+
+# The installer runs this
+def add_to_start_menu() -> None:
+    make_link(START_MENU_LINK)
 
 
 class Tray:
@@ -126,14 +160,11 @@ class Tray:
             self._add_to_startup()
 
     def _add_to_startup(self) -> None:
-        start = os.path.join(ROOT, 'start.bat')
-        env = dict(os.environ, LINK=STARTUP_LINK, TARGET=CONHOST, ARGS=f'cmd /c "{start}" --hidden', DIR=ROOT,
-                   ICON=ICON)
         try:
-            subprocess.run(['powershell', '-NoProfile', '-Command', LINK_SCRIPT], env=env, check=True,
-                           capture_output=True)
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Failed to add Asuka to startup: {e.stderr.decode(errors='replace')}")
+            make_link(STARTUP_LINK, ' --hidden', SW_SHOWMINNOACTIVE)
+        # Already in the log, the tick just stays off
+        except subprocess.CalledProcessError:
+            pass
 
     # Ctrl+C does the rest, the same as quitting from the window
     def _quit(self) -> None:
