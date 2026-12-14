@@ -2,10 +2,6 @@ from typing import Any, Dict, Optional
 
 import httpx
 
-from asuka.utils import logging_config as lc
-
-logger = lc.configure_logger(__name__)
-
 GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
 # The countries that still go by Fahrenheit
@@ -21,14 +17,18 @@ WORDS = {
 }
 
 
-# Like Springfield, Illinois, the part after the comma picks one of the cities with that name
+# Like Springfield, Illinois, USA, the parts after the name pick one of the cities with that name
 def find_city(name: str) -> Optional[Dict[str, Any]]:
-    city, _, where = (part.strip().lower() for part in name.partition(','))
-    response = httpx.get(GEOCODING_URL, params={'name': city, 'count': 10}, timeout=10)
+    city, *where = [part.strip().lower() for part in name.split(',')]
+    response = httpx.get(GEOCODING_URL, params={'name': city, 'count': 100}, timeout=10)
     response.raise_for_status()
-    found = [place for place in response.json().get('results', [])
-             if where in ' '.join(place.get(key, '') for key in ('admin1', 'country', 'country_code')).lower()]
-    return found[0] if found else None
+    for place in response.json().get('results', []):
+        known = ' '.join(place.get(key, '') for key in ('admin1', 'country', 'country_code')).lower()
+        # Most people write USA, the US is United States here
+        known += ' usa' if place.get('country_code') == 'US' else ''
+        if all(part in known for part in where):
+            return place
+    return None
 
 
 def place_name(place: Dict[str, Any]) -> str:
