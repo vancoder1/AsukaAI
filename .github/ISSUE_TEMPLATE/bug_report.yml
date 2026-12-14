@@ -1,0 +1,29 @@
+name: Bug report
+description: Something doesn't work like it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what she did instead.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11, RTX 3060, 16 GB RAM
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or the commit from `git log -1 --oneline`.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines around the error from the newest file in `logs/`. Check it for anything you don't want to share, it has what you said to her.
+      render: text
