@@ -2,7 +2,7 @@ import datetime
 import json
 import os
 import threading
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import httpx
 import ollama
@@ -40,6 +40,11 @@ KEEP_ALIVE = '10m'
 PING_GAP = 240
 # A start that fails after the early load leaves the model loaded only this long
 PRELOAD_KEEP_ALIVE = '1m'
+# Kept with the message in place of the picture, so later she knows she saw it
+SHOWN = 'They showed you their screen'
+UNSEEN = "They asked you to look at their screen, but you can't see it"
+# Room a screenshot takes in the context, measured on gemma
+IMAGE_TOKENS = 300
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
 
@@ -134,6 +139,7 @@ class AIModel:
         self.senses = senses
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
+        self.can_see = self._initialize_sight()
         self.upkeep_client = ollama.Client()
         self.ping_client = ollama.Client()
         self.history = memory.load(self.history_path)
@@ -141,6 +147,7 @@ class AIModel:
         self._carried = ''
         self._asked_at: Optional[str] = None
         self._sensed: Dict[str, str] = {}
+        self._picture_room = 0
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
         self._timer: Optional[threading.Timer] = None
@@ -160,8 +167,15 @@ class AIModel:
     def _initialize_client(self) -> ollama.Client:
         return connect(self.model_name)
 
-    def _messages_for(self, input_text: str, time: Optional[str] = None,
-                      sensed: Optional[Dict[str, str]] = None) -> List[Dict[str, str]]:
+    def _initialize_sight(self) -> bool:
+        try:
+            return 'vision' in (self.client.show(self.model_name).capabilities or [])
+        except (ollama.ResponseError, httpx.HTTPError) as e:
+            logger.error(f'Failed to check if {self.model_name} can see pictures: {e}')
+            return False
+
+    def _messages_for(self, input_text: str, time: Optional[str] = None, sensed: Optional[Dict[str, str]] = None,
+                      shot: Optional[bytes] = None) -> List[Dict[str, Any]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
         today = datetime.date.today()
         surroundings = self.senses.about(today) if self.senses else ''
@@ -170,17 +184,21 @@ class AIModel:
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
             last = self.history['messages'][-1]['time'] if self.history['messages'] else None
         note = memory.time_note(time, last) + memory.sensed_note(sensed or {})
-        return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
+        asked = {'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}
+        # The picture isn't kept, so only this one message gets read again next time
+        if shot:
+            asked['images'] = [shot]
+        return messages + [asked]
 
-    def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
+    def _chat(self, messages: List[Dict[str, Any]], stream: bool = False, client: Optional[ollama.Client] = None,
               **options: Any) -> Any:
         return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
                                             keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length, **options})
 
-    def _over_hard_limit(self, input_text: str = '') -> bool:
+    def _over_hard_limit(self, input_text: str = '', picture_room: int = 0) -> bool:
         messages = self._messages_for(input_text)
         size = memory.tokens(''.join(message['content'] for message in messages)) + MESSAGE_TOKENS * len(messages)
-        return size + REPLY_ROOM > self.context_length
+        return size + picture_room + REPLY_ROOM > self.context_length
 
     def _recent_tokens(self) -> int:
         with self._lock:
@@ -305,7 +323,7 @@ class AIModel:
         size = normal_size
         while not self._stop_upkeep.is_set() and self.history['messages'] and (
                 self._recent_tokens() > self.max_token_limit or self._over_hard_limit()):
-            if self._waiting is not None and not self._over_hard_limit(self._waiting):
+            if self._waiting is not None and not self._over_hard_limit(self._waiting, self._picture_room):
                 # A reply is waiting, the rest can be done in the next quiet moment
                 return changed
             with self._lock:
@@ -347,14 +365,20 @@ class AIModel:
         return True
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        if self._over_hard_limit(input_text):
+        # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
+        self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
+        self._sensed, shot = self._notice(f'{self._carried} {input_text}'.strip())
+        # The notes and the picture need room too
+        needed = memory.sensed_note(self._sensed) + input_text
+        self._picture_room = IMAGE_TOKENS if shot else 0
+        if self._over_hard_limit(needed, self._picture_room):
             logger.info('Memory is full, catching up before replying...')
-            self._waiting = input_text
+            self._waiting = needed
             console.status.catching_up = True
             try:
                 # A run the user stopped by talking has to end before a new one can start
                 self._wait_for(self._upkeep_thread)
-                if self._over_hard_limit(input_text):
+                if self._over_hard_limit(needed, self._picture_room):
                     self._start_upkeep()
                     self._wait_for(self._upkeep_thread)
             finally:
@@ -362,10 +386,7 @@ class AIModel:
             self._waiting = None
         else:
             self.heard()
-        # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
-        self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
-        self._sensed = self._notice()
-        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed), stream=True)
+        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed, shot), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -376,15 +397,19 @@ class AIModel:
             # Closing the request is what makes Ollama stop generating
             response.close()
 
-    def _notice(self) -> Dict[str, str]:
+    def _notice(self, input_text: str) -> Tuple[Dict[str, str], Optional[bytes]]:
         if not self.senses:
-            return {}
+            return {}, None
         with self._lock:
             told = memory.told(self.history)
         sensed = self.senses.notice(told)
+        shot = None
+        if self.senses.asked_to_look(input_text):
+            shot = self.senses.screenshot() if self.can_see else None
+            sensed['screen'] = SHOWN if shot else UNSEEN
         if sensed:
             logger.info(f'Noticed: {memory.sensed_note(sensed).strip()}')
-        return sensed
+        return sensed, shot
 
     def remember(self, input_text: str, reply: str) -> None:
         input_text = f'{self._carried} {input_text}'.strip()
