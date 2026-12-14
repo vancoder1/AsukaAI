@@ -8,6 +8,8 @@ from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
+_failed = set()
+
 # Wayland doesn't let apps see other windows, only X11 does
 X11 = os.environ.get('XDG_SESSION_TYPE') != 'wayland' and bool(os.environ.get('DISPLAY')) and bool(shutil.which('xprop'))
 XPRINTIDLE = bool(shutil.which('xprintidle'))
@@ -20,9 +22,13 @@ IDLE_CALL = ['gdbus', 'call', '--session', '--dest', 'org.gnome.Mutter.IdleMonit
 
 def _run(command: List[str]) -> str:
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=2).stdout
+        return subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                              timeout=2).stdout
     except (OSError, subprocess.SubprocessError) as e:
-        logger.error(f'Failed to run {command[0]}: {e}')
+        # Once, it runs every few seconds
+        if command[0] not in _failed:
+            logger.error(f'Failed to run {command[0]}: {e}')
+        _failed.add(command[0])
         return ''
 
 
@@ -32,7 +38,7 @@ def _front_window() -> Optional[str]:
     return found.group(1) if found and int(found.group(1), 16) else None
 
 
-# Most terminals say which window is theirs, for the rest it's the one in front when she starts
+# Most terminals say which window is theirs, else it's the one in front now
 OWN_WINDOW = hex(int(os.environ['WINDOWID'])) if os.environ.get('WINDOWID', '').isdigit() else (
     _front_window() if X11 else None)
 
@@ -64,4 +70,4 @@ def now_playing() -> Optional[Tuple[str, str]]:
     if not PLAYERCTL:
         return None
     lines = _run(['playerctl', 'metadata', '--format', '{{status}}\n{{title}}\n{{artist}}']).split('\n')
-    return (lines[1], lines[2]) if len(lines) >= 3 and lines[0] == 'Playing' else None
+    return (lines[1], lines[2]) if len(lines) >= 3 and lines[0] == 'Playing' and lines[1] else None

@@ -14,6 +14,8 @@ logger = lc.configure_logger(__name__)
 
 # From winuser.h
 GA_ROOTOWNER = 3
+# The desktop and the taskbar
+SHELL_WINDOWS = {'Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'}
 
 
 class LastInputInfo(ctypes.Structure):
@@ -27,6 +29,7 @@ user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetAncestor.restype = wintypes.HWND
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 kernel32.GetConsoleWindow.restype = wintypes.HWND
 kernel32.GetTickCount.restype = wintypes.DWORD
@@ -35,6 +38,7 @@ version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POI
 
 # In Windows Terminal the console window is a hidden one owned by the terminal's window
 OWN_WINDOW = user32.GetAncestor(kernel32.GetConsoleWindow(), GA_ROOTOWNER)
+_media_failed = False
 
 
 def _query(data: ctypes.Array, path: str) -> Optional[ctypes.c_void_p]:
@@ -81,8 +85,10 @@ def front_app() -> Optional[Tuple[str, str]]:
     if not window or window == OWN_WINDOW:
         return None
     buffer = ctypes.create_unicode_buffer(512)
+    user32.GetClassNameW(window, buffer, len(buffer))
+    if buffer.value in SHELL_WINDOWS:
+        return None
     user32.GetWindowTextW(window, buffer, len(buffer))
-    # The desktop and the taskbar have no title
     if not buffer.value:
         return None
     name = _app_name(window, buffer.value)
@@ -107,8 +113,12 @@ async def _media() -> Optional[Tuple[str, str]]:
 
 
 def now_playing() -> Optional[Tuple[str, str]]:
+    global _media_failed
     try:
         return asyncio.run(_media())
     except OSError as e:
-        logger.error(f'Failed to check what is playing: {e}')
+        # Once, it runs every few seconds
+        if not _media_failed:
+            logger.error(f'Failed to check what is playing: {e}')
+        _media_failed = True
         return None
