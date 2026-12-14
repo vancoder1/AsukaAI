@@ -13,6 +13,7 @@ from asuka import ai_model
 from asuka import console
 from asuka import memory
 from asuka import mood_tags
+from asuka import senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 
@@ -48,6 +49,8 @@ class ConversationManager:
         self.session_id = session_id or ai_model.SESSION_ID
         # --check never opens the chat, so it works next to her
         self.session_lock = None if check else self._initialize_lock()
+        # Before the voice loads, so it starts while her own window is still in front
+        self.senses = None if check else senses.Senses()
         self.turns = queue.Queue()
         self._interrupted = threading.Event()
         self._replying = False
@@ -99,7 +102,7 @@ class ConversationManager:
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
-        return ai_model.AIModel(session_id=self.session_id)
+        return ai_model.AIModel(session_id=self.session_id, senses=self.senses)
 
     def run(self) -> None:
         if self.stt:
@@ -258,6 +261,8 @@ class ConversationManager:
         if self.tts:
             self.tts.close()
         self.asuka_ai.close()
+        if self.senses:
+            self.senses.close()
         if self.session_lock:
             self.session_lock.close()
 

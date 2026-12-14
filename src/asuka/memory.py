@@ -215,11 +215,24 @@ def time_note(time: Optional[str], previous: Optional[str]) -> str:
     return f'[{clock}, {_later(gap)}] '
 
 
+def sensed_note(sensed: Dict[str, str]) -> str:
+    return f"[{'. '.join(sensed.values())}] " if sensed else ''
+
+
+# What she was last told about each thing she notices
+def told(history: Dict[str, Any]) -> Dict[str, str]:
+    found = {}
+    for message in history['messages']:
+        found.update(message.get('sensed', {}))
+    return found
+
+
 def chat_messages(history: Dict[str, Any]) -> List[Dict[str, str]]:
     messages = []
     previous = None
     for message in history['messages']:
-        note = time_note(message['time'], previous) if message['role'] == 'user' else ''
+        note = time_note(message['time'], previous) + sensed_note(message.get('sensed', {})) if (
+            message['role'] == 'user') else ''
         messages.append({'role': message['role'], 'content': note + message['content']})
         previous = message['time']
     return messages
@@ -480,8 +493,8 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
     return diary
 
 
-def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date) -> str:
-    prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.'
+def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date, surroundings: str = '') -> str:
+    prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.{surroundings}'
     if history['facts']:
         prompt += '\n\nWhat you know about the user:\n' + '\n'.join(fact['text'] for fact in history['facts'])
     if history['diary']:

@@ -10,13 +10,14 @@ from asuka.audio import devices
 from asuka.audio import pocket
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import weather
 
 logger = lc.configure_logger(__name__)
 
 
-def _ask(question: str, current: Any, check: Callable[[str], Any]) -> Any:
+def _ask(question: str, current: Any, check: Callable[[str], Any], empty: str = 'system default') -> Any:
     while True:
-        shown = current if current != '' else 'system default'
+        shown = current if current != '' else empty
         answer = console.window.input(Text.assemble((question, 'bold'), (f' [{shown}]: ', 'dim'))).strip()
         if not answer:
             return current
@@ -51,6 +52,20 @@ def _voice(answer: str) -> str:
     return answer
 
 
+def _city(answer: str) -> str:
+    if answer.lower() == 'none':
+        return ''
+    try:
+        place = weather.find_city(answer)
+    except httpx.HTTPError as e:
+        logger.error(f'Failed to look up the city {answer}: {e}')
+        raise ValueError("Couldn't look it up, check that you're online")
+    if not place:
+        raise ValueError(f"There's no city {answer}, try its English name, or add the state or country after a comma")
+    console.window.print(f'Found {weather.place_name(place)}', style='ok', markup=False)
+    return answer
+
+
 def _installed_models() -> str:
     try:
         return ', '.join(model.model for model in ollama.Client().list().models) or 'none yet'
@@ -70,6 +85,9 @@ def _show_choices() -> None:
     console.window.print(Text.assemble(('Models  ', 'bold'), _installed_models(),
                                        ('\n        or any other from ollama.com/library, it gets pulled on start',
                                         'dim')))
+    console.window.print(Text.assemble(('City    ', 'bold'), 'like Springfield, Illinois, for the weather and holidays, '
+                                       'none for no city', ('\n        only the city goes online, to open-meteo.com',
+                                                            'dim')))
     console.window.print()
 
 
@@ -79,6 +97,7 @@ def _changes() -> Dict[str, Any]:
         'tts.speakers': _ask('Speakers', config.get('tts.speakers'), _device('output')),
         'tts.voice': _ask('Voice', config.get('tts.voice'), _voice),
         'llama.model': _ask('Model', config.get('llama.model'), str),
+        'senses.city': _ask('City for the weather', config.get('senses.city'), _city, 'none'),
     }
     return {key: value for key, value in answers.items() if value != config.get(key)}
 

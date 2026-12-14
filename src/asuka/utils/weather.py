@@ -1,0 +1,45 @@
+from typing import Any, Dict, Optional
+
+import httpx
+
+GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
+FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
+# The countries that still go by Fahrenheit
+FAHRENHEIT = {'US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
+# WMO weather codes, from the Open-Meteo docs
+WORDS = {
+    0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'cloudy', 45: 'foggy', 48: 'foggy with frost',
+    51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle',
+    61: 'light rain', 63: 'raining', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain',
+    71: 'light snow', 73: 'snowing', 75: 'heavy snow', 77: 'snowing', 80: 'rain showers', 81: 'rain showers',
+    82: 'heavy rain showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'a thunderstorm',
+    96: 'a thunderstorm with hail', 99: 'a thunderstorm with hail',
+}
+
+
+# Like Springfield, Illinois, USA, the parts after the name pick one of the cities with that name
+def find_city(name: str) -> Optional[Dict[str, Any]]:
+    city, *where = [part.strip().lower() for part in name.split(',')]
+    response = httpx.get(GEOCODING_URL, params={'name': city, 'count': 100}, timeout=10)
+    response.raise_for_status()
+    for place in response.json().get('results', []):
+        known = ' '.join(place.get(key, '') for key in ('admin1', 'country', 'country_code')).lower()
+        # Most people write USA, the US is United States here
+        known += ' usa' if place.get('country_code') == 'US' else ''
+        if all(part in known for part in where):
+            return place
+    return None
+
+
+def place_name(place: Dict[str, Any]) -> str:
+    return ', '.join(dict.fromkeys(place[key] for key in ('name', 'admin1', 'country') if place.get(key)))
+
+
+def now(place: Dict[str, Any]) -> str:
+    fahrenheit = place['country_code'] in FAHRENHEIT
+    response = httpx.get(FORECAST_URL, timeout=10, params={
+        'latitude': place['latitude'], 'longitude': place['longitude'], 'current': 'temperature_2m,weather_code',
+        'temperature_unit': 'fahrenheit' if fahrenheit else 'celsius'})
+    response.raise_for_status()
+    current = response.json()['current']
+    return f"{WORDS.get(current['weather_code'], 'cloudy')}, {round(current['temperature_2m'])}°{'F' if fahrenheit else 'C'}"

@@ -1,0 +1,227 @@
+import datetime
+import re
+import sys
+import threading
+import time
+from typing import Any, Dict, Optional, Tuple
+
+import holidays
+import httpx
+import psutil
+
+from asuka.utils import config
+from asuka.utils import logging_config as lc
+from asuka.utils import weather
+
+logger = lc.configure_logger(__name__)
+
+CITY = config.get('senses.city')
+DESKTOP = config.get('senses.desktop')
+
+# Seconds between looks at the screen, the keyboard and the music
+LOOK_GAP = 5
+# A look this late means the computer was asleep, which counts as a break
+SLEPT = 60
+# Seconds between weather checks, and between tries while it fails
+WEATHER_GAP = 30 * 60
+RETRY_GAP = 60
+# Seconds away from the keyboard and mouse that count as a break
+BREAK = 10 * 60
+# Holidays further off than this many days don't come up
+HOLIDAY_DAYS = 14
+# Longer titles are mostly file paths and lists of tabs
+TITLE_LENGTH = 80
+# Said once when it's over, so she doesn't think it still goes on
+OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again'}
+NOTES_RULE = ("The notes in square brackets at the start of the user's messages are what you notice around you, like "
+              "the time, the weather or what's on their screen, not what they said. Bring one up only when it fits, "
+              "the way a friend in the same room would.")
+
+
+def _over(seconds: float) -> str:
+    if seconds < 2 * 60 * 60:
+        return 'over an hour'
+    return f'over {int(seconds // 3600)} hours'
+
+
+# Titles come from web pages and songs, so they can't close her note or start a new one
+def _clean(text: str) -> str:
+    return re.sub(r'\s+', ' ', text.replace('[', '(').replace(']', ')').replace('"', "'")).strip()
+
+
+def _holidays_for(place: Dict[str, Any]) -> Optional[holidays.HolidayBase]:
+    try:
+        country = holidays.country_holidays(place['country_code'])
+    except NotImplementedError:
+        logger.info(f"No holidays known for {place['country']}")
+        return None
+    # Unofficial ones like Halloween and Valentine's Day are the ones people talk about
+    categories = set(country.supported_categories) & {'public', 'optional', 'unofficial'}
+    return holidays.country_holidays(place['country_code'], subdiv=country.subdivisions_aliases.get(place.get('admin1')),
+                                     categories=categories, language='en_US')
+
+
+class Senses:
+    def __init__(self, city: str = CITY, watch_desktop: bool = DESKTOP):
+        self.city = city
+        # Loaded now, while her own window is still the one in front
+        self.desktop = self._initialize_desktop() if watch_desktop else None
+        self.place: Optional[Dict[str, Any]] = None
+        self.holidays: Optional[holidays.HolidayBase] = None
+        self._weather = ''
+        self._weather_error = ''
+        self._app: Optional[Tuple[str, str]] = None
+        self._app_in_front = False
+        self._app_since = time.time()
+        # None when the system can't tell
+        self._idle: Optional[float] = None
+        self._active_since = time.time()
+        self._looked_at = time.time()
+        self._playing: Optional[Tuple[str, str]] = None
+        self._ready = threading.Event()
+        self._closed = threading.Event()
+        self.watcher = self._initialize_watcher()
+
+    def _initialize_desktop(self) -> Any:
+        if sys.platform == 'win32':
+            from asuka.utils import windows_desktop as desktop
+        elif sys.platform == 'darwin':
+            from asuka.utils import macos_desktop as desktop
+        else:
+            from asuka.utils import linux_desktop as desktop
+        return desktop
+
+    def _initialize_watcher(self) -> threading.Thread:
+        watcher = threading.Thread(target=self._watch, daemon=True)
+        watcher.start()
+        return watcher
+
+    def _watch(self) -> None:
+        next_weather = 0.0
+        while True:
+            if self.city and time.time() >= next_weather:
+                next_weather = time.time() + (WEATHER_GAP if self._check_weather() else RETRY_GAP)
+            self._ready.set()
+            if self.desktop:
+                self._look()
+            if self._closed.wait(LOOK_GAP):
+                return
+
+    def _check_weather(self) -> bool:
+        try:
+            if not self.place:
+                self.place = self._find_place()
+            if self.place:
+                self._weather = weather.now(self.place)
+            self._weather_error = ''
+            return True
+        # A broken answer, like no temperature, comes back as one of the last three
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            # Once, not every minute while offline
+            if str(e) != self._weather_error:
+                logger.error(f'Failed to check the weather: {e}')
+            self._weather_error = str(e)
+            return False
+
+    def _find_place(self) -> Optional[Dict[str, Any]]:
+        place = weather.find_city(self.city)
+        if not place:
+            logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
+            # It won't be found next time either
+            self.city = ''
+            return None
+        logger.info(f'Weather and holidays for {weather.place_name(place)}')
+        self.holidays = _holidays_for(place)
+        return place
+
+    def _look(self) -> None:
+        now = time.time()
+        if now - self._looked_at > SLEPT:
+            self._active_since = self._app_since = now
+        self._looked_at = now
+        front = self.desktop.front_app()
+        if front and (not self._app or front[0] != self._app[0]):
+            self._app_since = now
+        self._app = front or self._app
+        self._app_in_front = bool(front)
+        self._idle = self.desktop.idle_seconds()
+        if self._idle is not None and self._idle >= BREAK:
+            self._active_since = now
+        self._playing = self.desktop.now_playing()
+
+    def _app_text(self, now: float) -> str:
+        name, title = self._app
+        if title.endswith(f' - {name}'):
+            title = title[:-len(f' - {name}')]
+        name, title = _clean(name), _clean(title)[:TITLE_LENGTH]
+        text = f'{name}, "{title}"' if title and title != name else name
+        if not self._app_in_front:
+            return f'Last app they had in front: {text}'
+        if now - self._app_since >= 60 * 60:
+            return f'On their screen: {text}, for {_over(now - self._app_since)}'
+        return f'On their screen: {text}'
+
+    def _playing_text(self) -> str:
+        title, artist = self._playing or ('', '')
+        # A video in the browser is already in the window title
+        if not title or (self._app and title in self._app[1]):
+            return ''
+        return f'Playing: "{_clean(title)}"' + (f' by {_clean(artist)}' if artist else '')
+
+    def _battery_text(self) -> str:
+        battery = psutil.sensors_battery()
+        # Unknown counts as plugged in
+        if not battery or battery.power_plugged is not False:
+            return ''
+        if battery.percent < 10:
+            return 'The laptop is on battery and almost dead'
+        if battery.percent < 25:
+            return 'The laptop is on battery and getting low'
+        return 'The laptop is on battery'
+
+    def _streak_text(self, now: float) -> str:
+        if self._idle is None or now - self._active_since < 2 * 60 * 60:
+            return ''
+        return f'They have been at the computer for {_over(now - self._active_since)} without a break'
+
+    # In the order she reads them
+    def _now(self) -> Dict[str, str]:
+        now = time.time()
+        found = {'weather': f'Outside: {self._weather}' if self._weather else ''}
+        if self.desktop:
+            found['app'] = self._app_text(now) if self._app else ''
+            found['playing'] = self._playing_text()
+            found['battery'] = self._battery_text()
+            found['streak'] = self._streak_text(now)
+        return found
+
+    # Only what changed since she was last told, everything else she still sees in the chat
+    def notice(self, told: Dict[str, str]) -> Dict[str, str]:
+        changes = {}
+        for key, text in self._now().items():
+            text = text or (OVER.get(key, '') if told.get(key) else '')
+            if text and text != told.get(key):
+                changes[key] = text
+        return changes
+
+    def _holiday(self, today: datetime.date) -> str:
+        for ahead in range(HOLIDAY_DAYS + 1):
+            name = self.holidays.get(today + datetime.timedelta(days=ahead))
+            if not name:
+                continue
+            if ahead == 0:
+                return f'It is {name} today.'
+            if ahead == 1:
+                return f'{name} is tomorrow.'
+            return f'{name} is in {ahead} days.'
+        return ''
+
+    # Goes right after the date in her prompt
+    def about(self, today: datetime.date) -> str:
+        # Waits for the holidays, a later change makes Ollama read the prompt again
+        self._ready.wait(5)
+        holiday = self._holiday(today) if self.holidays is not None else ''
+        return f' {holiday}\n\n{NOTES_RULE}' if holiday else f'\n\n{NOTES_RULE}'
+
+    def close(self) -> None:
+        self._closed.set()
