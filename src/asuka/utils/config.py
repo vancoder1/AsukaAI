@@ -61,25 +61,27 @@ def get(key: str) -> Any:
     return value
 
 
-# Changes only these lines of the user's config.toml, so their comments and other settings stay
+# Only these lines change, the user's comments and other settings stay
 def save(changes: Dict[str, Any]) -> None:
     lines = _text('config.toml').splitlines() if os.path.exists(USER_CONFIG) else []
     for key, value in changes.items():
         section, name = key.split('.')
         _put(lines, section, name, f'{name} = {json.dumps(value, ensure_ascii=False)}')
     text = '\n'.join(lines) + '\n'
-    # A line that only looked like a header, like one inside a long string, would end up in the wrong place
+    # A header inside a long string would put the setting in the wrong place
     settings = tomllib.loads(text)
     for key, value in changes.items():
         section, name = key.split('.')
         if settings.get(section, {}).get(name) != value:
             raise ValueError(f'{key} would end up in the wrong place')
-    with open(USER_CONFIG, 'w', encoding='utf-8') as file:
+    temp_path = f'{USER_CONFIG}.tmp'
+    with open(temp_path, 'w', encoding='utf-8') as file:
         file.write(text)
+    os.replace(temp_path, USER_CONFIG)
 
 
 def _put(lines: List[str], section: str, name: str, line: str) -> None:
-    headers = [i for i, text in enumerate(lines) if text.strip() == f'[{section}]']
+    headers = [i for i, text in enumerate(lines) if re.match(rf'\s*\[\s*{section}\s*\]\s*(#.*)?$', text)]
     if not headers:
         lines.extend(([''] if lines else []) + [f'[{section}]', line])
         return
