@@ -72,22 +72,6 @@ DIARY_PROMPT = ("You keep a diary of your conversations with the user, so you re
                 "or your day, you made all of that up. "
                 "If you wrote about this day before, fold that in so the entry covers the whole day. "
                 "No lists, headings or markdown, only the entry itself.")
-MERGE_FACTS_PROMPT = ("Today is {today}. Here is your list of facts about the user:\n{facts}\n\n"
-                      "The list is getting too long. Merge two or more facts that are about the same thing into one "
-                      "sentence that keeps everything from them, and give the numbers it was made from in from, not in "
-                      "the sentence. Put the numbers of plans whose date is well past and that don't matter any more in "
-                      "dropped. Leave every other fact out of your answer, it stays as it is.")
-MERGE_FACTS_SCHEMA = {
-    'type': 'object',
-    'properties': {
-        # Otherwise it copies out every fact on its own and runs out of room
-        'merged': {'type': 'array', 'items': {'type': 'object', 'properties': {
-            'from': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 2},
-            'fact': {'type': 'string'}}, 'required': ['from', 'fact']}},
-        'dropped': {'type': 'array', 'items': {'type': 'integer'}},
-    },
-    'required': ['merged', 'dropped'],
-}
 LEAST_PROMPT = ("Here is your list of facts about the user:\n{facts}\n\n"
                 "The list is too long and some facts have to go. List the numbers of the 10 facts that matter least to "
                 "remember, least first. Their name, family, friends, pets, home, work, health and allergies matter most.")
@@ -409,47 +393,17 @@ def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
     return [fact for index, fact in enumerate(facts) if index not in gone]
 
 
-def merge_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
+def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
     if tokens(_facts_text(facts)) <= limit:
         return facts
-    today = datetime.date.today()
-    try:
-        prompt = MERGE_FACTS_PROMPT.format(today=day_name(today.isoformat()), facts=_numbered(facts))
-        answer = json.loads(chat(prompt, MERGE_FACTS_SCHEMA, 1024))
-    except json.JSONDecodeError as e:
-        # It would fail the same way next time too, so facts get dropped below instead of the list growing for good
-        logger.error(f'Failed to merge facts: {e}')
-        answer = {'merged': [], 'dropped': []}
-    kept: List[Optional[Dict[str, str]]] = list(facts)
-    used = set()
-    for item in answer['merged']:
-        numbers = sorted({number for number in item['from'] if 1 <= number <= len(facts)} - used)
-        # A merge of one fact is usually a copy of some other fact, put in its place
-        if len(numbers) < 2:
-            continue
-        used.update(numbers)
-        date = max(facts[number - 1]['date'] for number in numbers)
-        # It copies the numbers into the sentence now and then
-        text = re.sub(r'\s*\(\d{1,2}(?:,\s*\d{1,2})*\)', '', item['fact'].strip())
-        logger.info(f'Merged facts {numbers}: {text}')
-        kept[numbers[0] - 1] = {'text': text, 'date': date}
-        for number in numbers[1:]:
-            kept[number - 1] = None
-    for number in answer['dropped']:
-        # Only a plan that's over can go, it picks names and allergies too sometimes
-        past = 1 <= number <= len(facts) and _past(facts[number - 1], today)
-        if past and number not in used and kept[number - 1]:
-            logger.info(f"Dropped fact: {facts[number - 1]['text']}")
-            kept[number - 1] = None
-    facts = [fact for fact in kept if fact]
     # The oldest facts are often the ones that matter most, like the user's name, so it picks what goes
-    if tokens(_facts_text(facts)) > limit:
-        facts = _drop_least(chat, facts, limit)
+    facts = _drop_least(chat, facts, limit)
+    today = datetime.date.today()
     # Still too long, so plans that are over go first, then the facts heard about longest ago
     while facts and tokens(_facts_text(facts)) > limit:
         oldest = min(facts, key=lambda fact: (not _past(fact, today), fact['date']))
         logger.info(f"Dropped fact: {oldest['text']}")
-        facts.remove(oldest)
+        facts = [fact for fact in facts if fact is not oldest]
     return facts
 
 
