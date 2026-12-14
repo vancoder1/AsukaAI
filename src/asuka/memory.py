@@ -486,6 +486,9 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
         start, end = oldest_group(diary)
         group = diary[start:end]
         text = chat(MERGE_DIARY_PROMPT.format(entries=_diary_text(group)), None, 150).strip()
+        if not text:
+            logger.error(f'Failed to merge the diary from {group[0]["start"]}: the answer was empty')
+            break
         diary[start:end] = [{'start': group[0]['start'], 'end': group[-1]['end'], 'text': text}]
         # One entry left can only get shorter once, a limit smaller than that would loop forever
         if end - start == 1:
