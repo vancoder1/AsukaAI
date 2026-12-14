@@ -127,7 +127,7 @@ class Tray:
 
     def _add_to_startup(self) -> None:
         start = os.path.join(ROOT, 'start.bat')
-        env = dict(os.environ, LINK=STARTUP_LINK, TARGET=CONHOST, ARGS=f'cmd /c ""{start}" --hidden"', DIR=ROOT,
+        env = dict(os.environ, LINK=STARTUP_LINK, TARGET=CONHOST, ARGS=f'cmd /c "{start}" --hidden', DIR=ROOT,
                    ICON=ICON)
         try:
             subprocess.run(['powershell', '-NoProfile', '-Command', LINK_SCRIPT], env=env, check=True,
