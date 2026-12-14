@@ -22,7 +22,7 @@ PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libpo
                   'Text mode with --mute works without it')
 
 
-# Says back what it heard instead of asking Ollama, so the mic and speakers get checked without touching her memory
+# Says back what she heard, so Ollama and her memory stay out of --check
 class Repeater:
     def stream(self, input_text: str) -> Generator[str, None, None]:
         yield f'You said: {input_text}'
@@ -50,7 +50,7 @@ class ConversationManager:
         self._first_token_at: Optional[float] = None
         self._shown = ''
         # Ollama takes the longest, so it loads the model while the voice loads here
-        if not (text_mode and mute or check):
+        if not ((text_mode and mute) or check):
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
@@ -252,7 +252,7 @@ def main() -> None:
         from asuka.utils import power
         power.stop_throttling()
     if args.check:
-        console.window.print("Checking the mic and speakers, she says back what she hears", style='asuka')
+        console.window.print('Checking the mic and speakers, she says back what she hears', style='asuka')
     else:
         _print_header(args.session or ai_model.SESSION_ID)
     manager = None
