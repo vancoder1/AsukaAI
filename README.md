@@ -280,6 +280,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 ## 🩺 Troubleshooting
 
 - **`Failed to connect to Ollama`**: She starts Ollama herself when it's installed on this computer. If that fails too, start the Ollama app, or `ollama serve` on Linux, then start Asuka again. When Linux runs Ollama as a service, she leaves it to you: `sudo systemctl start ollama`. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address, she won't try to start that one.
+- **`Asuka is already running with session ...`**: Another window has her open on the same memory, and two of them would save over each other. Close that one first, or give this one its own `--session`.
 - **`Failed to open the microphone`**: No microphone was found or access to it is blocked. On Windows, allow desktop apps under *Settings > Privacy & security > Microphone*. On macOS, allow your terminal app under *System Settings > Privacy & Security > Microphone*. `--text` works without one.
 - **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers).
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
