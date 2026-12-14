@@ -11,6 +11,7 @@ from rich.text import Text
 from asuka import ROOT
 from asuka import ai_model
 from asuka import console
+from asuka import memory
 from asuka import mood_tags
 from asuka.utils import config
 from asuka.utils import logging_config as lc
@@ -24,8 +25,24 @@ PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libpo
 MUTE_HOTKEY = config.get('stt.mute_hotkey')
 
 
+# Says back what she heard, so Ollama and her memory stay out of --check
+class Repeater:
+    def stream(self, input_text: str) -> Generator[str, None, None]:
+        yield f'You said: {input_text}'
+
+    def heard(self) -> None:
+        pass
+
+    def remember(self, input_text: str, reply: Optional[str]) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 class ConversationManager:
-    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None):
+    def __init__(self, text_mode: bool = False, mute: bool = False, session_id: Optional[str] = None,
+                 check: bool = False):
         self.text_mode = text_mode
         self.mute = mute
         self.session_id = session_id or ai_model.SESSION_ID
@@ -36,13 +53,13 @@ class ConversationManager:
         self._first_token_at: Optional[float] = None
         self._shown = ''
         # Ollama takes the longest, so it loads the model while the voice loads here
-        if not (text_mode and mute):
+        if not ((text_mode and mute) or check):
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         self.stt = None if text_mode else self._initialize_stt()
         self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
-        self.asuka_ai = self._initialize_ai_model()
+        self.asuka_ai = Repeater() if check else self._initialize_ai_model()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
@@ -86,18 +103,33 @@ class ConversationManager:
                 console.window.print(f'Listening, just start talking. {muting}Ctrl+C to quit', style='asuka')
             console.listen()
         else:
-            console.window.print('Type to her and press Enter, exit to quit', style='asuka')
+            console.window.print('Type to her and press Enter, /memory to see what she remembers, exit to quit',
+                                 style='asuka')
         while True:
             if self.text_mode:
                 input_text = self._read_typed_input()
                 if input_text.lower() == 'exit':
                     return
+                if input_text.lower() == '/memory':
+                    self._show_memory()
+                    continue
                 self.reply(input_text, time.time())
             else:
                 text, speech_end = self._next_turn()
                 # Said just before the mic got muted
                 if not self.stt.muted:
                     self.reply(text, speech_end)
+
+    def _show_memory(self) -> None:
+        history = self.asuka_ai.history
+        facts = [fact['text'] for fact in history['facts']]
+        diary = [f"{memory.entry_dates(entry)}: {entry['text']}" for entry in history['diary']]
+        for title, lines in (('What she knows about you', facts), ('Her diary', diary)):
+            console.window.print(f'{title}:', style='asuka')
+            for line in lines or ['Nothing yet.']:
+                console.window.print(Text(f'- {line}'))
+        # The newest messages only go into the facts and the diary once there are too many
+        console.window.print(Text(f"Plus the last {len(history['messages'])} messages, not sorted into these yet", 'dim'))
 
     def _read_typed_input(self) -> str:
         while True:
@@ -227,6 +259,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
+    parser.add_argument('--check', action='store_true', help='Say back what she hears, to check the mic and speakers')
     return parser.parse_args()
 
 
@@ -269,13 +302,16 @@ def main() -> None:
     if sys.platform == 'win32':
         from asuka.utils import power
         power.stop_throttling()
-    _print_header(args.session or ai_model.SESSION_ID)
+    if args.check:
+        console.window.print('Checking the mic and speakers, she says back what she hears', style='asuka')
+    else:
+        _print_header(args.session or ai_model.SESSION_ID)
     manager = None
     failure = None
     # Text mode needs the window to type in
     icon = _start_tray(args.hidden) if sys.platform == 'win32' and not args.text else None
     try:
-        manager = ConversationManager(args.text, args.mute, args.session)
+        manager = ConversationManager(args.text, args.mute, args.session, args.check)
         if icon:
             icon.manager = manager
         manager.run()
