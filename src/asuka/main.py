@@ -94,7 +94,9 @@ class ConversationManager:
         for title, lines in (('What she knows about you', facts), ('Her diary', diary)):
             console.window.print(f'{title}:', style='asuka')
             for line in lines or ['Nothing yet.']:
-                console.window.print(f'- {line}', markup=False)
+                console.window.print(Text(f'- {line}'))
+        # The newest messages only go into the facts and the diary once there are too many
+        console.window.print(Text(f"Plus the last {len(history['messages'])} messages, not sorted into these yet", 'dim'))
 
     def _read_typed_input(self) -> str:
         while True:
