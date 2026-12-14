@@ -10,6 +10,7 @@ import ollama
 from asuka import ROOT
 from asuka import console
 from asuka import memory
+from asuka.senses import Senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 from asuka.utils import ollama_service
@@ -120,7 +121,8 @@ class AIModel:
                  max_token_limit: int = MAX_TOKEN_LIMIT,
                  facts_token_limit: int = FACTS_TOKEN_LIMIT,
                  diary_token_limit: int = DIARY_TOKEN_LIMIT,
-                 context_length: int = CONTEXT_LENGTH):
+                 context_length: int = CONTEXT_LENGTH,
+                 senses: Optional[Senses] = None):
         self.model_name = model_name
         self.system_prompt = system_prompt
         self.session_id = session_id
@@ -129,6 +131,7 @@ class AIModel:
         self.facts_token_limit = facts_token_limit
         self.diary_token_limit = diary_token_limit
         self.context_length = context_length
+        self.senses = senses
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
         self.upkeep_client = ollama.Client()
@@ -137,6 +140,7 @@ class AIModel:
         logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
         self._asked_at: Optional[str] = None
+        self._sensed: Dict[str, str] = {}
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
         self._timer: Optional[threading.Timer] = None
@@ -156,13 +160,16 @@ class AIModel:
     def _initialize_client(self) -> ollama.Client:
         return connect(self.model_name)
 
-    def _messages_for(self, input_text: str, time: Optional[str] = None) -> List[Dict[str, str]]:
+    def _messages_for(self, input_text: str, time: Optional[str] = None,
+                      sensed: Optional[Dict[str, str]] = None) -> List[Dict[str, str]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
+        today = datetime.date.today()
+        surroundings = self.senses.about(today) if self.senses else ''
         with self._lock:
-            system = memory.system_prompt(self.system_prompt, self.history, datetime.date.today())
+            system = memory.system_prompt(self.system_prompt, self.history, today, surroundings)
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
             last = self.history['messages'][-1]['time'] if self.history['messages'] else None
-        note = memory.time_note(time, last)
+        note = memory.time_note(time, last) + memory.sensed_note(sensed or {})
         return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
 
     def _chat(self, messages: List[Dict[str, str]], stream: bool = False, client: Optional[ollama.Client] = None,
@@ -357,7 +364,8 @@ class AIModel:
             self.heard()
         # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
-        response = self._chat(self._messages_for(input_text, self._asked_at), stream=True)
+        self._sensed = self._notice()
+        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -368,6 +376,16 @@ class AIModel:
             # Closing the request is what makes Ollama stop generating
             response.close()
 
+    def _notice(self) -> Dict[str, str]:
+        if not self.senses:
+            return {}
+        with self._lock:
+            told = memory.told(self.history)
+        sensed = self.senses.notice(told)
+        if sensed:
+            logger.info(f'Noticed: {memory.sensed_note(sensed).strip()}')
+        return sensed
+
     def remember(self, input_text: str, reply: str) -> None:
         input_text = f'{self._carried} {input_text}'.strip()
         if not reply.strip():
@@ -376,9 +394,11 @@ class AIModel:
             return
         self._carried = ''
         now = datetime.datetime.now().isoformat(timespec='seconds')
+        asked = {'role': 'user', 'content': input_text, 'time': self._asked_at or now}
+        if self._sensed:
+            asked['sensed'] = self._sensed
         with self._lock:
-            self.history['messages'] += [{'role': 'user', 'content': input_text, 'time': self._asked_at or now},
-                                         {'role': 'assistant', 'content': reply, 'time': now}]
+            self.history['messages'] += [asked, {'role': 'assistant', 'content': reply, 'time': now}]
             memory.save(self.history_path, self.history)
         if self._over_hard_limit():
             self._start_upkeep()

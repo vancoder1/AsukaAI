@@ -79,3 +79,9 @@ facts_token_limit = 1000
 diary_token_limit = 800
 # Tokens the model sees at once, all of the above and her reply have to fit in it
 context_length = 8192
+
+[senses]
+# Your city for the weather and holidays, like Springfield, Illinois, empty for none. Only the city goes online
+city = ""
+# Lets her see the app in front, what's playing and when you're away from the computer, it stays on your computer
+desktop = true
