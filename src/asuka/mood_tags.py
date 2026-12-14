@@ -8,30 +8,45 @@ TAG = re.compile(r'\[([a-zA-Z]{1,12})\]\s*')
 OPEN_TAG = re.compile(r'\[[a-zA-Z]{0,12}$')
 # Where a sentence starts, past the spaces
 STARTS = re.compile(r'(?:^|[.!?…]["\'”’)\]*]*\s+|\n)\s*')
-# The mood as a plain word, like "Soft Hey, you okay?", which the voice would read out
-WORD = re.compile(r'(\*{1,2}|\()?([a-zA-Z]+)(\*{1,2}|\))?(\s*[-—–]|[.:,…]+)?(\s+|$)([\w\']*)')
+# The mood as a plain word like "Soft Hey, you okay?", which the voice reads out
+WORD = re.compile(r'(\*{1,2}|\()?([a-zA-Z]+)(\s*(?:[-—–]+|[.:,…]+))?(\*{1,2}|\))?(\s*(?:[-—–]+|[.:,…]+))?(\s+|$)'
+                  r'([\w\']*)')
 # A sentence start that could still turn into one of those once more of it comes
-OPEN_WORD = re.compile(r'(\*{1,2}|\()?([a-zA-Z]{0,9})(\*{1,2}|\))?(\s*[-—–]|[.:,…]+)?\s*[\w\']*')
-# How her slips start, "Annoyed whatever" and "Soft hey" are never real sentences
-INTERJECTIONS = {'hey', 'oh', 'ooh', 'ugh', 'ok', 'okay', 'whatever', 'wow', 'well', 'yeah', 'yes', 'yep', 'no', 'nope',
-                 'hmm', 'ah', 'aw', 'aww', 'seriously', 'fine', 'look', 'listen', 'um', 'uh', 'ha', 'haha', 'oops',
-                 'sorry', 'honestly', 'really', 'wait', 'congrats', 'congratulations', 'yay', 'finally', 'geez', 'jeez',
-                 'alright', 'dude', 'pfft', 'eh', 'huh'}
+OPEN_WORD = re.compile(rf'(\*{{1,2}}|\()?([a-zA-Z]{{0,{max(map(len, MOODS))}}})(\s*(?:[-—–]+|[.:,…]+))?(\*{{1,2}}|\))?'
+                       r'(\s*(?:[-—–]+|[.:,…]+))?\s*[\w\']*')
+PAIRS = {'': '', '*': '*', '**': '**', '(': ')'}
+# Only ever how her slips start, "Soft hey" and "Annoyed whatever" aren't real sentences
+INTERJECTIONS = {'hey', 'oh', 'ooh', 'ugh', 'ok', 'okay', 'whatever', 'wow', 'yeah', 'yep', 'nope', 'hmm', 'ah', 'aw',
+                 'aww', 'um', 'uh', 'ha', 'haha', 'oops', 'yay', 'geez', 'jeez', 'pfft', 'eh', 'huh', 'seriously',
+                 'congrats'}
+# Happy Monday is real, Happy That's great isn't
+HAPPY_STARTS = {'i', "i'm", 'you', "you're", 'that', "that's", 'we', 'this', "it's", 'yes', 'no', 'finally', 'great',
+                'congratulations'}
+
+
+def _is_label(found: re.Match, text: str) -> bool:
+    mood, after = found.group(2).lower(), found.group(7)
+    separator = ((found.group(3) or '') + (found.group(5) or '')).strip()
+    if found.group(1):
+        return True
+    if not after:
+        # Alone on its line, but "Annoyed." is a real answer and an emoji can follow Happy
+        return found.end() == len(text) and not separator
+    if separator.startswith((':', '-', '—', '–')) or after.lower() in INTERJECTIONS:
+        return True
+    return after[0].isupper() and (mood != 'happy' or after.lower() in HAPPY_STARTS)
 
 
 def _mood_word(text: str, start: int) -> Optional[Tuple[str, int]]:
     found = WORD.match(text, start)
     if not found or found.group(2).lower() not in MOODS:
         return None
-    mood, after = found.group(2).lower(), found.group(6)
-    if not after:
-        is_label = True
-    elif found.group(1) or found.group(3) or found.group(4) or after.lower() in INTERJECTIONS:
-        is_label = True
-    else:
-        # Happy Monday and Happy Gilmore are real, Soft Hey isn't
-        is_label = after[0].isupper() and mood != 'happy'
-    return (mood, found.start(6) if after else found.end()) if is_label else None
+    # Like *Soft smile*, an action and not her mood
+    if PAIRS[found.group(1) or ''] != (found.group(4) or ''):
+        return None
+    if not _is_label(found, text):
+        return None
+    return found.group(2).lower(), found.start(7) if found.group(7) else found.end()
 
 
 def _mood_words(text: str) -> List[Tuple[int, int, str]]:
