@@ -175,7 +175,7 @@ On Windows her icon shows up in the tray while she runs. Its dot is green while 
 - **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening
 - **Quit**
 
-Her window only fully hides when she was started that way or from the tray. Started from Windows Terminal it gets minimized instead.
+Her window only fully hides when she was started with Windows. Started from Windows Terminal it gets minimized instead.
 
 ### Text mode
 
