@@ -46,7 +46,8 @@ class ConversationManager:
         self.text_mode = text_mode
         self.mute = mute
         self.session_id = session_id or ai_model.SESSION_ID
-        self.session_lock = self._initialize_lock()
+        # --check never opens the chat, so it works next to her
+        self.session_lock = None if check else self._initialize_lock()
         self.turns = queue.Queue()
         self._interrupted = threading.Event()
         self._replying = False
@@ -257,7 +258,8 @@ class ConversationManager:
         if self.tts:
             self.tts.close()
         self.asuka_ai.close()
-        self.session_lock.close()
+        if self.session_lock:
+            self.session_lock.close()
 
 
 def parse_args() -> argparse.Namespace:
