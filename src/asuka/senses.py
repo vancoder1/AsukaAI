@@ -21,12 +21,10 @@ DESKTOP = config.get('senses.desktop')
 
 # Seconds between looks at the screen, the keyboard and the music
 LOOK_GAP = 5
-# A look this late means the computer was asleep, which counts as a break
-SLEPT = 60
 # Seconds between weather checks, and between tries while it fails
 WEATHER_GAP = 30 * 60
 RETRY_GAP = 60
-# Seconds away from the keyboard and mouse that count as a break
+# Seconds away from the keyboard, the mouse and her that count as a break, asleep too
 BREAK = 10 * 60
 # Holidays further off than this many days don't come up
 HOLIDAY_DAYS = 14
@@ -78,7 +76,7 @@ class Senses:
         # None when the system can't tell
         self._idle: Optional[float] = None
         self._active_since = time.time()
-        # Only a break seen in this run, a restart isn't one
+        # A restart isn't a break
         self._took_break = False
         self._spoke_at = time.time()
         self._looked_at = time.time()
@@ -147,9 +145,9 @@ class Senses:
 
     def _look(self) -> None:
         now = time.time()
-        if now - self._looked_at > SLEPT:
-            self._active_since = self._app_since = now
+        if now - self._looked_at >= BREAK:
             self._took_break = True
+            self._active_since = self._app_since = now
         self._looked_at = now
         front = self.desktop.front_app()
         if front and (not self._app or front[0] != self._app[0]):
@@ -159,8 +157,8 @@ class Senses:
         self._idle = self.desktop.idle_seconds()
         # Talking to her by voice leaves the keyboard alone, but it's no break
         if self._idle is not None and min(self._idle, now - self._spoke_at) >= BREAK:
-            self._active_since = now
             self._took_break = True
+            self._active_since = now
         self._playing = self.desktop.now_playing()
 
     def _app_text(self, now: float) -> str:
@@ -207,7 +205,7 @@ class Senses:
             found['playing'] = self._playing_text()
             found['battery'] = self._battery_text()
             streak = self._streak_text(now)
-            # No idle time can't tell a break from none
+            # Without idle time she can't tell a break from none
             if self._idle is not None and (streak or self._took_break):
                 found['streak'] = streak
         return found
