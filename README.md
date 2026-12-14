@@ -44,7 +44,7 @@ The installer sets up everything else, downloads her models and asks whether to 
 
 ## 🌟 Features
 
-- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather does if you give her your city.
+- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather does. `senses.city = "none"` keeps her fully offline.
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
@@ -236,7 +236,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.facts_token_limit` | `1000` | Room for what she knows about you, past it she lets go of the facts that matter least |
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
-| `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty for none, see [Her senses](#her-senses) |
+| `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty guesses it, `"none"` for no weather, see [Her senses](#her-senses) |
 | `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer and your screen when you ask |
 
 ### Microphone and speakers
@@ -298,7 +298,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 Before each of your messages she gets a short note of what changed around you since the last one, and only brings it up when it fits:
 
-- **Weather**: With `senses.city` set, she checks the weather there every half hour. Add the state or country after a comma when there's more than one city with that name. `--setup` asks for it too.
+- **Weather**: She checks the weather every half hour. Without `senses.city` she guesses where you are from your internet address when she starts, and shows the guess in her window. It's usually the right city, but not behind a VPN. To set it yourself, run `--setup` or write your city in `senses.city`, with the state or country after a comma when there's more than one city with that name. `"none"` turns the weather and holidays off.
 - **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
 - **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
 - **What's playing**: The song or video and who it's by.
@@ -323,7 +323,7 @@ How much she can see depends on the system:
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
-- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com).
+- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com). Without a city she first asks [ipapi.co](https://ipapi.co) where your internet address is.
 
 ## 🩺 Troubleshooting
 

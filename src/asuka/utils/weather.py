@@ -3,6 +3,7 @@ from typing import Any, Dict, Optional
 import httpx
 
 GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
+LOCATION_URL = 'https://ipapi.co/json/'
 FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
 # The countries that still go by Fahrenheit
 FAHRENHEIT = {'US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
@@ -29,6 +30,18 @@ def find_city(name: str) -> Optional[Dict[str, Any]]:
         if all(part in known for part in where):
             return place
     return None
+
+
+# From the internet address, the right city most of the time but wrong behind a VPN
+def find_me() -> Dict[str, Any]:
+    response = httpx.get(LOCATION_URL, headers={'User-Agent': 'AsukaAI'}, timeout=10)
+    response.raise_for_status()
+    found = response.json()
+    # A limit or an address it can't place still comes back as 200
+    if found.get('error') or not found.get('country_code'):
+        raise ValueError(found.get('reason', 'no country in the answer'))
+    return {'name': found['city'], 'admin1': found['region'], 'country': found['country_name'],
+            'country_code': found['country_code'], 'latitude': found['latitude'], 'longitude': found['longitude']}
 
 
 def place_name(place: Dict[str, Any]) -> str:
