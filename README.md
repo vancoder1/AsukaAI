@@ -122,7 +122,7 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
 
-    If a download doesn't finish, the first start tries again. At the end it asks whether to start her right away. After that she starts in a few seconds and works offline.
+    If a download doesn't finish, the first start tries again. On Windows it then adds Asuka to the Start menu, and at the end it asks whether to start her right away. After that she starts in a few seconds and works offline.
 
 ## 📖 Usage
 
@@ -175,7 +175,7 @@ On Windows her icon shows up in the tray while she runs. Its dot is green while 
 - **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening
 - **Quit**
 
-Her window only fully hides when she was started with Windows. Started from Windows Terminal it gets minimized instead.
+Her window only fully hides when she was started from the Start menu or with Windows. Started from Windows Terminal it gets minimized instead.
 
 ### Text mode
 
@@ -334,7 +334,7 @@ Your chat history is converted on the first start, and the original stays next t
 
 ## 🗑️ Uninstalling
 
-- On Windows, untick **Start with Windows** in her tray menu first if you ticked it.
+- On Windows, untick **Start with Windows** in her tray menu first if you ticked it, and remove her from the Start menu.
 - Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
 - The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
 - Remove the language model with `ollama rm gemma4:e4b`.
