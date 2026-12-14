@@ -51,6 +51,7 @@ The installer sets up everything else, downloads her models and asks whether to 
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
+- **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
 
 ## ⚙️ How it works
@@ -154,6 +155,7 @@ The last line shows what she's doing right now:
 - **● go on…** when it sounds like you aren't done yet. She waits up to `stt.max_pause` seconds for more.
 - **thinking…** until her first word, then **● speaking**.
 - **remembering…** while she sorts her memory in a quiet moment.
+- **● mic muted** while the mic is muted.
 
 ### Talking to her
 
@@ -161,7 +163,19 @@ The last line shows what she's doing right now:
 - To interrupt, just talk. She stops right away, remembers how far she got, and answers what you said.
 - For the first few seconds she talks after starting up she's still learning how your room sounds, so it takes about half a second of talking to stop her.
 - Everything you say while she's busy gets one answer, not one each.
-- Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself within 10 minutes.
+- `Ctrl+Alt+M` mutes the mic from any window and stops her if she's talking. Press it again to unmute. Windows only for now.
+- Press `Ctrl+C` or pick **Quit** in the tray to quit, that also unloads the model from Ollama right away. Closing the window works too, then Ollama lets go of the model by itself within 10 minutes.
+
+### Tray icon
+
+On Windows her icon shows up in the tray while she runs. Its dot is green while she listens and yellow while the mic is muted, and hovering over it says what she's doing. Click it to hide or show her window, right-click it for:
+
+- **Mute microphone**, the same as `Ctrl+Alt+M`
+- **Open settings**, opens your `config/config.toml` in Notepad
+- **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening
+- **Quit**
+
+Her window only fully hides when she was started that way or from the tray. Started from Windows Terminal it gets minimized instead.
 
 ### Text mode
 
@@ -179,6 +193,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
 | `--download` | Download everything she needs and exit, the installer runs this |
+| `--hidden` | Start with the window hidden in the tray, Windows only |
 | `--verbose` | Show the full log in the window, not only warnings and errors |
 
 They work the same with `start.bat`, `start.sh` and `uv run asuka`, and can be combined. `--text --mute --session test` is a quick chat that won't end up in her real memory.
@@ -207,6 +222,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.vad_window` | `0.5` | Seconds of audio it looks at to end a line, shorter cuts your sentences at short pauses |
 | `stt.max_pause` | `2.0` | Seconds she waits when you stop in the middle of a sentence |
 | `stt.interrupt_after` | `0.1` | Seconds of your voice it takes to stop her while she talks |
+| `stt.mute_hotkey` | `"ctrl+alt+m"` | Mutes and unmutes the mic from any window, like `"ctrl+shift+m"` or `"f9"`. Empty for none. Windows only for now |
 | `tts.voice` | `"jane"` | Her voice, see [Her voice](#her-voice) |
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
@@ -315,6 +331,7 @@ Your chat history is converted on the first start, and the original stays next t
 
 ## 🗑️ Uninstalling
 
+- On Windows, untick **Start with Windows** in her tray menu first if you ticked it.
 - Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
 - The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
 - Remove the language model with `ollama rm gemma4:e4b`.
