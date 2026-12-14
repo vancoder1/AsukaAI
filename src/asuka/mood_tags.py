@@ -89,10 +89,11 @@ class TagFilter:
 
     # Shown only once it's sure, or a mood word would flash up and then go away
     def _undecided_from(self, text: str) -> int:
-        start = list(STARTS.finditer(text))[-1].end()
-        rest = OPEN_WORD.fullmatch(text, start)
-        if rest and any(mood.startswith(rest.group(2).lower()) for mood in MOODS):
-            return start
+        # Not only the last start, "Soft. " is still open after its own period
+        for start in STARTS.finditer(text):
+            rest = OPEN_WORD.fullmatch(text, start.end())
+            if rest and any(mood.startswith(rest.group(2).lower()) for mood in MOODS):
+                return start.end()
         return len(text)
 
     def _show(self, text: str) -> str:
