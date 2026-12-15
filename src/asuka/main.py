@@ -66,6 +66,8 @@ class ConversationManager:
         if not ((text_mode and mute) or check):
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
+        if not (text_mode and mute):
+            self._stop_telemetry()
         self.stt = None if text_mode else self._initialize_stt()
         self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
@@ -78,6 +80,10 @@ class ConversationManager:
             raise console.Failure(f"Failed to start, Asuka is already running with session '{self.session_id}'",
                                   'Close her other window first')
         return session_lock
+
+    def _stop_telemetry(self) -> None:
+        from asuka.audio import telemetry
+        telemetry.turn_off()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
