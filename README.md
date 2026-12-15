@@ -261,6 +261,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 | `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty guesses it, `"none"` for no weather, see [Her senses](#her-senses) |
 | `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer and your screen when you ask |
+| `network.offline` | `false` | Keeps her off the internet, see [Offline and privacy](#offline-and-privacy) |
 | `pet.show` | `true` | Shows her on the desktop, Windows only for now, see [On the desktop](#on-the-desktop) |
 | `pet.size` | `380` | How tall she is in pixels, before the scaling in the Windows display settings |
 
@@ -340,12 +341,12 @@ Your voice, her memory and the logs never leave your computer. What you say, wha
 
 While she's online, this is all she connects to:
 
-- **[Open-Meteo](https://open-meteo.com)** for the weather, every half hour. It gets your location rounded to about 10 km, and the name of your city once when you set it.
-- **[ipwho.is](https://ipwho.is)** to guess your city from your internet address, on every start. Set your city and she never asks it.
-- **YouTube** to find a video when you ask her to play something. Websites and searches open in your own browser.
-- **Hugging Face, GitHub, Moonshine and Ollama** to download models, once.
+- **Open-Meteo**: [open-meteo.com](https://open-meteo.com) for the weather, every half hour. It gets your location rounded to about 10 km, and the name of your city once when you set it.
+- **ipwho.is**: [ipwho.is](https://ipwho.is) to guess your city from your internet address, on every start. Set your city and she never asks it.
+- **YouTube**: To find a video when you ask her to play something. Websites and searches open in your own browser.
+- **Hugging Face, GitHub, Moonshine and Ollama**: To download models, once.
 
-There's no account and no tracking in her. ONNX Runtime, which runs her voice, reports to Microsoft on Windows by default, she turns that off.
+There's no account and no tracking in her. ONNX Runtime, which runs her voice and the speech recognition, can report to Microsoft on Windows, she turns that off.
 
 To keep her fully offline, tick it in [her settings](#-configuration) or put this in your `config/config.toml`:
 
@@ -354,7 +355,7 @@ To keep her fully offline, tick it in [her settings](#-configuration) or put thi
 offline = true
 ```
 
-Then she can't reach anything but Ollama, and neither can the libraries she uses. Talking, her memory, the desktop, timers, your music, apps and the screen all work the same. She loses the weather, YouTube, websites and web searches, and says so when you ask. Holidays still work if she found your city before or you set it in her settings, which looks it up once when you save. Models have to be downloaded first, the installer does that, or `--download` later. `-cloud` models don't work.
+Then every connection from her Python code and the libraries in it gets refused, except to Ollama. Talking, her memory, the desktop, timers, your music, apps and the screen all work the same. She loses the weather, YouTube, websites and web searches, and says so when you ask. Holidays still work if she found your city before or you set it in her settings, which looks it up once when you save. Models have to be downloaded first, the installer does that, or `--download` later. `-cloud` models don't work.
 
 Ollama is a program of its own and looks for updates by itself. To turn off its cloud too, set the environment variable `OLLAMA_NO_CLOUD=1` and restart it.
 
@@ -383,7 +384,7 @@ How much she can do depends on the system:
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
-- To make her forget everything, delete the file, or rename it to keep a copy.
+- To make her forget everything, delete the file, or rename it to keep a copy. `data/place.json` has the city she found for the weather.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
 - Your voice, her memory and the logs stay on your computer, see [Offline and privacy](#offline-and-privacy).
