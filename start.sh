@@ -20,7 +20,7 @@ command -v uv >/dev/null 2>&1 || {
 
 # Launch Application
 echo "Starting Asuka..."
-uv run --locked asuka "$@" || {
+uv run -q --locked asuka "$@" || {
     code=$?
     echo "[ERROR] Asuka stopped, see above"
     exit $code

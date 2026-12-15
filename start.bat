@@ -25,7 +25,7 @@ where uv >nul 2>nul || (
 
 :: Launch Application
 echo Starting Asuka...
-uv run --locked asuka %*
+uv run -q --locked asuka %*
 if %errorlevel% neq 0 (
     echo [ERROR] Asuka stopped, see above
     goto end

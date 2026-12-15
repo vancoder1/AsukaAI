@@ -9,6 +9,7 @@ import holidays
 import httpx
 import psutil
 
+from asuka import console
 from asuka.utils import config
 from asuka.utils import logging_config as lc
 from asuka.utils import screen
@@ -139,9 +140,11 @@ class Senses:
             logger.info(f'Weather and holidays for {weather.place_name(place)}')
         else:
             place = weather.find_me()
-            # Shown in the window, a wrong guess is easy to miss otherwise
-            logger.warning(f'Weather and holidays for {weather.place_name(place)}, guessed from your internet address. '
-                           'If that is wrong, set your city with --setup')
+            logger.info(f'Weather and holidays for {weather.place_name(place)}, guessed from your internet address')
+            # A wrong guess behind a VPN is easy to miss, --verbose shows the log line already
+            if not console.verbose:
+                console.window.print(f'Weather for {weather.place_name(place)}, --setup to change the city',
+                                     style='dim', markup=False)
         self.holidays = _holidays_for(place)
         return place
 
