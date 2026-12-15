@@ -85,3 +85,9 @@ context_length = 8192
 city = ""
 # Lets her see the app in front, what's playing, your breaks and your screen when you ask
 desktop = true
+
+[pet]
+# Shows her on the desktop while she runs, Windows only for now
+show = true
+# How tall she is in pixels, before the scaling in the Windows display settings
+size = 380
