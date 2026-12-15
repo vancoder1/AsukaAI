@@ -15,16 +15,17 @@ from asuka.pet import motion, painter
 # From winuser.h
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x80
+WS_EX_APPWINDOW = 0x40000
 WS_EX_NOACTIVATE = 0x08000000
 # A fullscreen app, a fullscreen game and a presentation, from shellapi.h
 FULLSCREEN = {2, 3, 4}
-# Frames a second, the graphics driver's work for each one is most of what she costs
+# Frames a second, each one costs the graphics driver some work
 FLYING_FPS, BUSY_FPS, CALM_FPS, ASLEEP_FPS = 60, 30, 20, 10
-# Pixels the cursor can slip during a click before it counts as dragging her
+# Pixels the cursor can slip before a click turns into dragging
 CLICK_SLOP = 5
 # Seconds the cursor has to rest before she looks around on her own
 BORED = 4.0
-# Pixels of the drawing the cursor has to be away for her to look all the way to the side
+# Pixels of the drawing away where she looks all the way to the side
 FAR = 500
 # Hops this high still fit in the window, above that the whole window moves
 HOP_ROOM = 100.0
@@ -77,7 +78,8 @@ class PetWindow:
     # A click on her leaves the keyboard with the app you type in too
     def _hide_from_taskbar(self, handle: int) -> None:
         style = user32.GetWindowLongPtrW(handle, GWL_EXSTYLE)
-        user32.SetWindowLongPtrW(handle, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+        style = style & ~WS_EX_APPWINDOW | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+        user32.SetWindowLongPtrW(handle, GWL_EXSTYLE, style)
 
     def _monitor_at(self, x: Optional[float]) -> Any:
         for monitor in glfw.get_monitors():
@@ -96,7 +98,8 @@ class PetWindow:
         try:
             with open(self.place_file, encoding='utf-8') as file:
                 return json.load(file)['x']
-        except FileNotFoundError:
+        # Cut off when the computer went down in the middle of saving it
+        except (FileNotFoundError, ValueError):
             return None
 
     def _save_place(self) -> None:
@@ -160,6 +163,7 @@ class PetWindow:
     # Clicks next to her go to whatever is behind
     def _let_clicks_through(self) -> None:
         x, y = self._on_drawing(*self._cursor)
+        y += min(self.body.height, HOP_ROOM)
         on_her = (0 <= x < painter.ART and 0 <= y < painter.ART
                   and self.painter.mask[int(y) * painter.MASK // painter.ART, int(x) * painter.MASK // painter.ART])
         through = not (on_her or self._grabbed)
@@ -167,10 +171,13 @@ class PetWindow:
             self._through = through
             glfw.set_window_attrib(self.window, glfw.MOUSE_PASSTHROUGH, through)
 
-    def _check_fullscreen(self) -> None:
+    def _check_screen(self) -> None:
         if time.perf_counter() - self._checked_at < 1:
             return
         self._checked_at = time.perf_counter()
+        # The taskbar or the resolution can change while she stands there
+        if not self.body.held and not self.body.height:
+            self._stand_on(self._monitor_at(self.x + self.width / 2))
         state = ctypes.c_int()
         shell32.SHQueryUserNotificationState(ctypes.byref(state))
         hidden = state.value in FULLSCREEN
@@ -213,7 +220,7 @@ class PetWindow:
             self._wait(last)
             now = time.perf_counter()
             seconds, last = min(now - last, 0.1), now
-            self._check_fullscreen()
+            self._check_screen()
             self.body.update(*self._message)
             if not self._hidden:
                 self._follow_cursor(seconds)
