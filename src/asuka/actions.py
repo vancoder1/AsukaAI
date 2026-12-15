@@ -75,9 +75,11 @@ WORDS = re.compile(
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timer|remind|reminder|alarm|"
     r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
-# The model sometimes takes 'lock in' or 'going to sleep' for these, and they're the ones that get in the way
+# The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
 SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
-        'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I)}
+        'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
+        'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
+                           r'playing|spotify|youtube|sound|it off)\b', re.I)}
 # Names too vague to open or close anything by
 VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
@@ -146,10 +148,11 @@ def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
     return _clock(found, text, now) if found else None
 
 
-def length_text(seconds: float) -> str:
+# Like 10 minutes, or 10 minute when it goes before a word like timer
+def length_text(seconds: float, before_word: bool = False) -> str:
     seconds = round(seconds)
     parts = [(seconds // 3600, 'hour'), (seconds % 3600 // 60, 'minute'), (seconds % 60, 'second')]
-    said = [f"{count} {unit}{'s' if count != 1 else ''}" for count, unit in parts if count]
+    said = [f"{count} {unit}{'s' if count != 1 and not before_word else ''}" for count, unit in parts if count]
     return ' and '.join(said) or '0 seconds'
 
 
@@ -214,10 +217,9 @@ class Timer:
 
     def done_text(self) -> str:
         if self.reminder:
-            return f'Time to {self.what}, they asked you to remind them' if self.what else \
-                'The reminder they asked you for is due now'
+            return f'Reminder: {self.what}' if self.what else 'A reminder is due now'
         name = f' for {self.what}' if self.what else ''
-        return f'The {length_text(self.length)} timer they asked you for{name} just went off'
+        return f'The {length_text(self.length, True)} timer{name} just went off'
 
     def left_text(self, now: datetime.datetime) -> str:
         if self.reminder:
@@ -383,7 +385,7 @@ class Actions:
         if reminder:
             return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
         name = f' for {what}' if what else ''
-        return f'You set a {length_text(timer.length)} timer{name}, it goes off at {clock_text(due, now)}'
+        return f'You set a {length_text(timer.length, True)} timer{name}, it goes off at {clock_text(due, now)}'
 
     def _ring(self, timer: Timer) -> None:
         with self._timers_lock:
