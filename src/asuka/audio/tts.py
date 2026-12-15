@@ -130,7 +130,7 @@ class TTS:
         self._last_play_at = time.time()
         self._queue = collections.deque()
         self._position = 0
-        # Each sentence as [text, samples, whether all of it is made, mood], a sentence comes in several chunks
+        # Each sentence as [text, samples so far, whether that's all of it, mood]
         self._sentences = []
         self._playing = -1
         self._sentence_played = 0

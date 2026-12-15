@@ -85,7 +85,7 @@ flowchart LR
 | **CPU** | 4 cores | 8 cores |
 | **Free disk space** | 10 GB | 10 GB |
 
-- **GPU**: Only Ollama uses it, the speech models always run on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs and falls back to the CPU without one. The default model takes about 5 GB of VRAM. With less VRAM, no GPU or only 8 GB of RAM, switch to a smaller model, see [Her brain](#her-brain).
+- **GPU**: Ollama uses it and drawing her on the desktop takes a tiny bit, the speech models always run on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs and falls back to the CPU without one. The default model takes about 5 GB of VRAM. With less VRAM, no GPU or only 8 GB of RAM, switch to a smaller model, see [Her brain](#her-brain).
 - **CPU**: Speech recognition keeps about three cores busy while you talk and is close to idle in between. On a slow CPU she takes longer to notice you're done, `stt.model = "small-streaming"` helps there.
 - **OS**: Windows 10 or 11 on x64. Linux on x64 with glibc 2.34 or newer (Ubuntu 22.04 and up) or on ARM64 with glibc 2.31 or newer. macOS 15 or newer on Apple Silicon. Moonshine has no builds for Intel Macs or Windows on ARM.
 
@@ -188,7 +188,7 @@ On Windows she stands on the taskbar while she runs, except with `--mute`. She p
 - Click her to poke her.
 - Right-click her to mute the mic, the same as `Ctrl+Alt+M`.
 
-She hides while a game or a video is fullscreen. Clicks next to her go to the window behind. `pet.show = false` turns her off and `pet.size` makes her bigger or smaller.
+She hides while a game or a video is fullscreen. Clicks next to her go to the window behind. She needs a graphics driver with OpenGL 3.3, which some virtual machines and remote desktops don't have. `pet.show = false` turns her off and `pet.size` makes her bigger or smaller.
 
 ### Text mode
 

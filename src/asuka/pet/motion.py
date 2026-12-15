@@ -2,7 +2,7 @@ import math
 import random
 from typing import Dict, Optional, Tuple
 
-# How she holds herself when nothing else is going on, a mood or a state changes some of it
+# How she holds herself, a mood or a state changes some of it
 CALM = {'tilt': 0.0, 'nod': 0.0, 'turn': 0.0, 'lean': 0.0, 'eyes': 1.0, 'joy': 0.0, 'brows': 0.0, 'frown': 0.0,
         'worry': 0.0, 'blush': 0.0, 'gaze_x': 0.0, 'gaze_y': 0.0, 'energy': 1.0}
 MOODS = {
@@ -26,14 +26,14 @@ STATES = {
 MOOD_FADES = 6.0
 # Seconds she stays flustered after a poke
 POKED = 1.4
-# Stiffness and damping, with less damping than 2 * sqrt(stiffness) it overshoots a little
+# Stiffness and damping, under 2 * sqrt(stiffness) it overshoots a little
 SPRINGS = {'tilt': (60, 11), 'nod': (70, 12), 'turn': (60, 12), 'lean': (40, 8), 'eyes': (900, 60), 'joy': (400, 40),
            'brows': (160, 18), 'frown': (120, 20), 'worry': (120, 20), 'blush': (12, 7), 'gaze_x': (300, 30),
            'gaze_y': (300, 30), 'energy': (10, 6), 'hair': (38, 4.5), 'squash': (260, 14), 'swing': (45, 5)}
 # Longer steps would blow the springs up after a slow frame
 STEP = 1 / 120
 GRAVITY = 5200.0
-# How loud her voice is when her mouth starts to open and when it's wide open
+# How loud her voice is when her mouth starts to open and is wide open
 QUIET, LOUD = 0.02, 0.25
 
 
