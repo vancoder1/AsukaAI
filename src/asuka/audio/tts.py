@@ -130,10 +130,13 @@ class TTS:
         self._last_play_at = time.time()
         self._queue = collections.deque()
         self._position = 0
-        # Each sentence as [text, samples, whether all of it is made], a sentence comes in several chunks
+        # Each sentence as [text, samples, whether all of it is made, mood], a sentence comes in several chunks
         self._sentences = []
         self._playing = -1
         self._sentence_played = 0
+        # What she sounds like right now, for her face on the desktop
+        self.mood = 'neutral'
+        self.level = 0.0
         self._stop = threading.Event()
         self._say_error: Optional[Exception] = None
         self._played = threading.Event()
@@ -193,6 +196,7 @@ class TTS:
                 if sentence != self._playing:
                     self._playing = sentence
                     self._sentence_played = 0
+                    self.mood = self._sentences[sentence][3]
                     if self.first_audio_at is None:
                         self.first_audio_at = time.time()
                 count = min(frames - filled, len(samples) - self._position)
@@ -203,6 +207,7 @@ class TTS:
                 if self._position == len(samples):
                     self._queue.popleft()
                     self._position = 0
+        self.level = float(np.sqrt(np.mean(outdata ** 2)))
         if self.on_played:
             self.on_played(outdata[:, 0], self._output_rate, self._output_latency)
 
@@ -213,6 +218,7 @@ class TTS:
             self._sentences = []
             self._playing = -1
             self._sentence_played = 0
+            self.mood = 'neutral'
             self._played.clear()
         self._say_error = None
         sentences = queue.Queue()
@@ -225,7 +231,7 @@ class TTS:
             for sentence in _sentences(_speakable(_until(pieces, self._stop))):
                 mood, text = mood_tags.split(sentence, mood)
                 if any(char.isalnum() for char in text):
-                    sentences.put((text, self.voice_states[mood]))
+                    sentences.put((text, mood))
         except BaseException:
             self.stop()
             raise
@@ -253,7 +259,7 @@ class TTS:
                     break
                 reopened = True
         with self._lock:
-            return ' '.join(text for text, _, _ in self._sentences[:self._playing + 1] if text)
+            return ' '.join(text for text, *_ in self._sentences[:self._playing + 1] if text)
 
     def _say_all(self, sentences: queue.Queue) -> None:
         try:
@@ -264,13 +270,13 @@ class TTS:
             self._say_error = e
             self.stop()
 
-    def _say(self, sentence: str, voice: Dict[str, np.ndarray]) -> None:
+    def _say(self, sentence: str, mood: str) -> None:
         with self._lock:
             if self._stop.is_set():
                 return
-            self._sentences.append([sentence, 0, False])
+            self._sentences.append([sentence, 0, False, mood])
             index = len(self._sentences) - 1
-        for chunk in self.engine.stream(sentence, voice, self._stop):
+        for chunk in self.engine.stream(sentence, self.voice_states[mood], self._stop):
             samples = _resample(chunk, self.sample_rate, self.player.samplerate)
             with self._lock:
                 if self._stop.is_set():
@@ -298,7 +304,7 @@ class TTS:
     def stop(self) -> None:
         with self._lock:
             if self._sentence_played:
-                text, length, made = self._sentences[self._playing]
+                text, length, made, _ = self._sentences[self._playing]
                 if not made:
                     length = max(length, len(text) / CHARS_PER_SECOND * self.player.samplerate)
                 self._sentences[self._playing][0] = _said_part(text, self._sentence_played / length)
