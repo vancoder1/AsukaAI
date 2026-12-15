@@ -285,6 +285,9 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
     changed = 0
     for item in changes['facts']:
         text = item['fact'].strip()
+        # An empty one would wipe the fact it replaces
+        if not text.strip('. '):
+            continue
         number = item['replaces']
         if number is not None and 1 <= number <= len(facts):
             if kept[number - 1] and _same(text, kept[number - 1]['text']):
@@ -311,7 +314,7 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
             changed += 1
         else:
             logger.info(f"Skipped forgetting, too many changes in one go: {facts[number - 1]['text']}")
-    return [fact for fact in kept if fact] + added
+    return [fact for fact in kept if fact and fact['text']] + added
 
 
 def _user_said(quote: str, text: str) -> bool:
@@ -486,6 +489,11 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
         start, end = oldest_group(diary)
         group = diary[start:end]
         text = chat(MERGE_DIARY_PROMPT.format(entries=_diary_text(group)), None, 150).strip()
+        if not text:
+            # Stopping would leave it too long for good, the same answer comes every time
+            logger.error(f'Failed to merge the diary from {entry_dates(group[0])}: the answer was empty, '
+                         'keeping the first sentences')
+            text = ' '.join(re.split(r'(?<=[.!?])\s+', entry['text'].strip())[0] for entry in group)
         diary[start:end] = [{'start': group[0]['start'], 'end': group[-1]['end'], 'text': text}]
         # One entry left can only get shorter once, a limit smaller than that would loop forever
         if end - start == 1:
