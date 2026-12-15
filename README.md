@@ -320,7 +320,7 @@ A new personality shows fully in a new `--session`. In an old one her recent rep
 
 Before each of your messages she gets a short note of what changed around you since the last one, and only brings it up when it fits:
 
-- **Weather**: She checks the weather every half hour. Without `senses.city` she guesses where you are from your internet address when she starts, and shows the guess in her window. It's usually the right city, but not behind a VPN. To set it yourself, run `--setup` or write your city in `senses.city`, with the state or country after a comma when there's more than one city with that name. `"none"` turns the weather and holidays off.
+- **Weather**: She checks the weather every half hour. Without `senses.city` she guesses where you are from your internet address when she starts, and shows the guess in her window. It's usually the right city, but not behind a VPN. To set it yourself, open her settings or write your city in `senses.city`, with the state or country after a comma when there's more than one city with that name. `"none"` turns the weather and holidays off.
 - **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
 - **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
 - **What's playing**: The song or video and who it's by.
