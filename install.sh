@@ -49,10 +49,16 @@ uv run --locked python -c "import sounddevice" 2>/dev/null || {
     echo "On Debian or Ubuntu run: sudo apt install libportaudio2"
 }
 
-# Ollama Check
-command -v ollama >/dev/null 2>&1 || {
-    echo "[WARNING] Ollama not found - Asuka needs it to talk"
-    echo "Download from: https://ollama.com/download"
+# Install Ollama, unless OLLAMA_HOST says it runs somewhere else
+[ -n "$OLLAMA_HOST" ] || [ -d /Applications/Ollama.app ] || command -v ollama >/dev/null 2>&1 || {
+    echo "Installing Ollama, it's a big download and may ask for your password..."
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL https://ollama.com/install.sh | sh
+    fi
+    command -v ollama >/dev/null 2>&1 || {
+        echo "[WARNING] Ollama installation failed - Asuka needs it to talk"
+        echo "[HELP] Install it by hand from https://ollama.com/download"
+    }
 }
 
 # Download the models so the first start doesn't have to

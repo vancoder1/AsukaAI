@@ -48,10 +48,19 @@ uv run --locked python -c "import moonshine_voice, onnxruntime, ollama; print('M
     goto end
 )
 
-:: Ollama Check
-ollama --version >nul 2>&1 || (
-    echo [WARNING] Ollama not found - Asuka needs it to talk
-    echo Download from: https://ollama.com/download
+:: Ollama may already be installed but not on PATH in this window yet
+where ollama >nul 2>nul || set "PATH=%LOCALAPPDATA%\Programs\Ollama;%PATH%"
+
+:: Install Ollama, unless OLLAMA_HOST says it runs somewhere else
+:: Not with its own PowerShell line, Defender takes that for a trojan
+if not defined OLLAMA_HOST (
+    where ollama >nul 2>nul || (
+        echo Installing Ollama, it's a big download...
+        winget install --id Ollama.Ollama -e --silent --accept-source-agreements --accept-package-agreements || (
+            echo [WARNING] Ollama installation failed - Asuka needs it to talk
+            echo [HELP] Install it by hand from https://ollama.com/download
+        )
+    )
 )
 
 :: Download the models so the first start doesn't have to
