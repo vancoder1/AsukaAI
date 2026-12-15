@@ -21,19 +21,18 @@ DESKTOP = config.get('senses.desktop')
 
 # Seconds between looks at the screen, the keyboard and the music
 LOOK_GAP = 5
-# A look this late means the computer was asleep, which counts as a break
-SLEPT = 60
 # Seconds between weather checks, and between tries while it fails
 WEATHER_GAP = 30 * 60
 RETRY_GAP = 60
-# Seconds away from the keyboard and mouse that count as a break
+# Seconds away from the keyboard, the mouse and her that count as a break, asleep too
 BREAK = 10 * 60
 # Holidays further off than this many days don't come up
 HOLIDAY_DAYS = 14
 # Longer titles are mostly file paths and lists of tabs
 TITLE_LENGTH = 80
 # Said once when it's over, so she doesn't think it still goes on
-OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again'}
+OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again',
+        'streak': 'They took a break'}
 NOTES_RULE = ("The notes in square brackets at the start of the user's messages are what you notice around you, like "
               "the time, the weather or what's on their screen, not what they said. Bring one up only when it fits, "
               "the way a friend in the same room would.")
@@ -79,6 +78,9 @@ class Senses:
         # None when the system can't tell
         self._idle: Optional[float] = None
         self._active_since = time.time()
+        # A restart isn't a break
+        self._took_break = False
+        self._spoke_at = time.time()
         self._looked_at = time.time()
         self._playing: Optional[Tuple[str, str]] = None
         self._ready = threading.Event()
@@ -145,7 +147,8 @@ class Senses:
 
     def _look(self) -> None:
         now = time.time()
-        if now - self._looked_at > SLEPT:
+        if now - self._looked_at >= BREAK:
+            self._took_break = True
             self._active_since = self._app_since = now
         self._looked_at = now
         front = self.desktop.front_app()
@@ -154,7 +157,9 @@ class Senses:
         self._app = front or self._app
         self._app_in_front = bool(front)
         self._idle = self.desktop.idle_seconds()
-        if self._idle is not None and self._idle >= BREAK:
+        # Talking to her by voice leaves the keyboard alone, but it's no break
+        if self._idle is not None and min(self._idle, now - self._spoke_at) >= BREAK:
+            self._took_break = True
             self._active_since = now
         self._playing = self.desktop.now_playing()
 
@@ -201,11 +206,15 @@ class Senses:
             found['app'] = self._app_text(now) if self._app else ''
             found['playing'] = self._playing_text()
             found['battery'] = self._battery_text()
-            found['streak'] = self._streak_text(now)
+            streak = self._streak_text(now)
+            # Without idle time she can't tell a break from none
+            if self._idle is not None and (streak or self._took_break):
+                found['streak'] = streak
         return found
 
     # Only what changed since she was last told, everything else she still sees in the chat
     def notice(self, told: Dict[str, str]) -> Dict[str, str]:
+        self._spoke_at = time.time()
         changes = {}
         for key, text in self._now().items():
             text = text or (OVER.get(key, '') if told.get(key) else '')
