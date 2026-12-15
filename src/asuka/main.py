@@ -364,8 +364,10 @@ def main() -> None:
     failure = None
     # Text mode needs the window to type in
     icon = _start_tray(args.hidden) if sys.platform == 'win32' and not args.text else None
-    girl = _start_pet() if sys.platform == 'win32' and SHOW_PET and not (args.mute or args.check) else None
+    girl = None
     try:
+        if sys.platform == 'win32' and SHOW_PET and not (args.mute or args.check):
+            girl = _start_pet()
         manager = ConversationManager(args.text, args.mute, args.session, args.check)
         if icon:
             icon.manager = manager

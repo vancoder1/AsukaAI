@@ -15,7 +15,7 @@ logger = lc.configure_logger(__name__)
 
 SIZE = config.get('pet.size')
 PLACE_FILE = os.path.join(ROOT, 'data', 'pet.json')
-# Seconds between looks at what she's doing, her mouth has to keep up with her voice
+# Seconds between looks at her, her mouth has to keep up with her voice
 REFRESH = 1 / 30
 # Seconds without the mouse, the keyboard or a talk before she dozes off
 DOZES_AFTER = 5 * 60
@@ -33,7 +33,7 @@ class Pet:
         # Low priority, so drawing her never holds up her voice
         flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
         return subprocess.Popen([sys.executable, '-m', 'asuka.pet.window', str(SIZE), PLACE_FILE], cwd=ROOT,
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 creationflags=flags)
 
     def start(self) -> None:
@@ -50,8 +50,8 @@ class Pet:
             try:
                 self.process.stdin.write(line)
                 self.process.stdin.flush()
-            # Her window is gone, _listen logs why
-            except OSError:
+            # Her window is gone or closing, _listen logs why
+            except (OSError, ValueError):
                 return
 
     def _line(self) -> str:
@@ -83,13 +83,14 @@ class Pet:
         return state
 
     def _listen(self) -> None:
-        for _ in self.process.stdout:
-            # A right click on her, the mic is the only thing she can ask for
-            if self.manager and self.manager.stt:
+        last = ''
+        for line in self.process.stdout:
+            last = line.strip() or last
+            # A right click on her
+            if line.strip() == 'mic' and self.manager and self.manager.stt:
                 self.manager.toggle_mic()
-        error = self.process.stderr.read().strip()
-        if error and not self._closed.is_set():
-            logger.error(f'Failed to keep her on the desktop: {error.splitlines()[-1]}')
+        if self.process.wait():
+            logger.error(f'Failed to keep her on the desktop: {last}')
 
     def close(self) -> None:
         self._closed.set()
