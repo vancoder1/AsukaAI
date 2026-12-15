@@ -25,6 +25,7 @@ LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')
 MUTE_HOTKEY = config.get('stt.mute_hotkey')
+SHOW_PET = config.get('pet.show')
 
 
 # Says back what she heard, so Ollama and her memory stay out of --check
@@ -324,6 +325,13 @@ def _start_tray(hidden: bool) -> Any:
     return icon
 
 
+def _start_pet() -> Any:
+    from asuka.pet import pet
+    girl = pet.Pet()
+    girl.start()
+    return girl
+
+
 def _print_header(session_id: str) -> None:
     header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
     console.window.print(header)
@@ -356,10 +364,15 @@ def main() -> None:
     failure = None
     # Text mode needs the window to type in
     icon = _start_tray(args.hidden) if sys.platform == 'win32' and not args.text else None
+    girl = None
     try:
+        if sys.platform == 'win32' and SHOW_PET and not (args.mute or args.check):
+            girl = _start_pet()
         manager = ConversationManager(args.text, args.mute, args.session, args.check)
         if icon:
             icon.manager = manager
+        if girl:
+            girl.manager = manager
         manager.run()
     except KeyboardInterrupt:
         logger.info('Exiting the program...')
@@ -368,6 +381,8 @@ def main() -> None:
     finally:
         if icon:
             icon.close()
+        if girl:
+            girl.close()
         if manager:
             with console.step('Saying goodbye', ''):
                 manager.close()
