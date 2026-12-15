@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 import webbrowser
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, List, Optional
 from urllib.parse import quote_plus
 
 import httpx
@@ -74,7 +74,8 @@ COMMAND_SCHEMA = {
 WORDS = re.compile(
     r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
-    r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timer|remind|reminder|alarm|"
+    r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
+    r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
     r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
 SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
@@ -84,8 +85,8 @@ SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everythin
 # Names too vague to open or close anything by
 VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
-THIS = {'', 'it', 'this', 'that', 'window', 'this window', 'the window', 'the game', 'this game', 'this app',
-        'the app', 'everything'}
+# Without 'the' in front, 'close the game' means whatever is in front
+THIS = {'', 'it', 'this', 'that', 'window', 'this window', 'game', 'this game', 'app', 'this app', 'everything'}
 FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Documents', 'pictures': 'Pictures',
            'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
 # Steps of 10% feel like one press of the volume keys, only bigger
@@ -96,7 +97,7 @@ NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seve
            'sixty': 60, 'ninety': 90}
 UNITS = {'h': 3600, 'm': 60, 's': 1}
 LENGTH = re.compile(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
-CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
+CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
@@ -118,7 +119,8 @@ def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datet
         hour, minute = (12 if found.group(4) == 'noon' else 0), 0
     else:
         hour, minute = int(found.group(1)) % 24, int(found.group(2) or 0)
-    half = (found.group(3) or '').replace('.', '').replace(' ', '')
+    # o'clock says nothing about am or pm
+    half = (found.group(3) or '').replace('.', '').replace(' ', '').removesuffix("o'clock").removesuffix('oclock')
     if half == 'pm' and hour < 12:
         hour += 12
     elif half == 'am' and hour == 12:
@@ -345,7 +347,8 @@ class Actions:
             return ''
         if name in FOLDERS:
             folder = os.path.join(os.path.expanduser('~'), FOLDERS[name])
-            self.control.open_path(folder)
+            if not self.control.open_path(folder):
+                return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)
         if url:
@@ -380,19 +383,27 @@ class Actions:
             kind = 'reminder' if reminder else 'timer'
             return f'They asked for a {kind}, but you missed when, ask them'
         timer = Timer(what, due, reminder, (due - now).total_seconds())
-        timer.thread = threading.Timer(timer.length, self._ring, args=(timer,))
-        timer.thread.daemon = True
         with self._timers_lock:
             self.timers.append(timer)
-        timer.thread.start()
+            self._wait_for(timer)
         if reminder:
             return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
         name = f' for {what}' if what else ''
         return f'You set a {length_text(timer.length, True)} timer{name}, it goes off at {clock_text(due, now)}'
 
+    # In steps of a minute at most, the wait doesn't count time the computer slept on Linux and macOS
+    def _wait_for(self, timer: Timer) -> None:
+        left = (timer.due - datetime.datetime.now()).total_seconds()
+        timer.thread = threading.Timer(max(0.0, min(left, 60)), self._ring, args=(timer,))
+        timer.thread.daemon = True
+        timer.thread.start()
+
     def _ring(self, timer: Timer) -> None:
         with self._timers_lock:
             if timer not in self.timers:
+                return
+            if datetime.datetime.now() < timer.due:
+                self._wait_for(timer)
                 return
             self.timers.remove(timer)
         logger.info(f'Alarm: {timer.done_text()}')
@@ -406,11 +417,16 @@ class Actions:
 
     def _cancel_timer(self, what: str, when: str, level: Optional[int]) -> str:
         with self._timers_lock:
-            named = [timer for timer in self.timers if what and timer.what and best_match(what, [timer.what])]
-            cancelled = named or list(self.timers)
+            name = re.sub(r'\b(the|my|timer|reminder|alarm)\b', '', what.lower()).strip()
+            if name:
+                cancelled = [timer for timer in self.timers if timer.what and best_match(name, [timer.what])]
+            else:
+                cancelled = list(self.timers)
             for timer in cancelled:
                 timer.thread.cancel()
                 self.timers.remove(timer)
+        if not cancelled and name:
+            return f'They asked you to cancel the {name} timer, but there is none'
         if not cancelled:
             return 'They asked you to cancel a timer, but none was set'
         return f"You cancelled {len(cancelled)} timer{'s' if len(cancelled) > 1 else ''} and reminders for them"
@@ -433,12 +449,12 @@ class Actions:
 
     def _screenshot(self, what: str, when: str, level: Optional[int]) -> str:
         folder = os.path.join(os.path.expanduser('~'), 'Pictures', 'Screenshots')
-        os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
         try:
+            os.makedirs(folder, exist_ok=True)
             with mss.MSS() as grab:
                 grab.shot(mon=1, output=path)
-        except mss.exception.ScreenShotError as e:
+        except (mss.exception.ScreenShotError, OSError) as e:
             logger.error(f'Failed to take a screenshot: {e}')
             return "They asked you for a screenshot, but you couldn't take one"
         return 'You took a screenshot for them, it is in Pictures, Screenshots'

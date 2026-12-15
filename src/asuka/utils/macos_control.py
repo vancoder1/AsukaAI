@@ -65,8 +65,8 @@ def set_brightness(level: Optional[int], step: int) -> Optional[int]:
     return None
 
 
-def open_path(path: str) -> None:
-    _ran(['open', path])
+def open_path(path: str) -> bool:
+    return _ran(['open', path])
 
 
 def open_app(name: str) -> Optional[str]:
