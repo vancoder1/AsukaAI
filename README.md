@@ -224,7 +224,7 @@ They work the same with `start.bat`, `start.sh` and `uv run asuka`, and can be c
 
 ## 🔧 Configuration
 
-The settings most people change have a window. On Windows pick **Settings** in the tray or run `.\start.bat --setup`, on Linux and macOS run `./start.sh --setup`. She uses what you pick from her next start. Without a screen, like over SSH, it asks in the terminal.
+The settings most people change have a window. On Windows pick **Settings** in the tray or double-click `settings.bat`, on Linux and macOS run `./settings.sh`. She uses what you pick from her next start. Without a screen, like over SSH, it asks in the terminal.
 
 The rest is in `config/default.toml`. Don't edit that file: if an update changes it as well, the update stops. Create `config/config.toml` instead and put only what you want to change in it, under the same section:
 
