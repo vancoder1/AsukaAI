@@ -2,12 +2,12 @@ import concurrent.futures
 import ctypes
 import os
 import sys
+import threading
 import tkinter as tk
 from tkinter import ttk
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from asuka import ROOT
-from asuka import setup
 from asuka.audio import devices
 from asuka.audio import pocket
 from asuka.utils import config
@@ -28,8 +28,6 @@ PAD, GAP = '12p', '6p'
 
 class SettingsWindow:
     def __init__(self):
-        # Ollama and the city lookup can take seconds, the window stays usable meanwhile
-        self._worker = concurrent.futures.ThreadPoolExecutor(1)
         self.root = self._initialize_root()
         self.form = ttk.Frame(self.root, padding=PAD)
         self.form.grid(sticky='nsew')
@@ -52,7 +50,8 @@ class SettingsWindow:
         self.status = ttk.Label(self.form, text='She uses these from her next start', foreground=QUIET, wraplength='340p')
         self.status.grid(columnspan=2, sticky='w', pady=(PAD, 0))
         self.save_button = self._add_buttons()
-        self._in_background(setup.installed_models, self._show_models)
+        # Once the window is up, so loading Ollama doesn't slow it down
+        self.root.after_idle(self._in_background, _installed_models, self._show_models)
 
     def _initialize_root(self) -> tk.Tk:
         if sys.platform == 'win32':
@@ -92,26 +91,33 @@ class SettingsWindow:
     def _add_buttons(self) -> ttk.Button:
         buttons = ttk.Frame(self.form)
         buttons.grid(columnspan=2, sticky='e', pady=(PAD, 0))
-        save = ttk.Button(buttons, text='Save', command=self._save, default='active')
+        save = ttk.Button(buttons, text='Save', command=self._save)
         save.grid(row=0, column=0, padx=(0, GAP))
         ttk.Button(buttons, text='Close', command=self.root.destroy).grid(row=0, column=1)
-        self.root.bind('<Return>', lambda event: save.invoke())
         self.root.bind('<Escape>', lambda event: self.root.destroy())
         return save
 
-    # Tk only works from its own thread, so it looks for the result instead of being told
+    # Ollama and the city lookup can take seconds, the window stays usable meanwhile
     def _in_background(self, work: Callable[[], Any], done: Callable[[concurrent.futures.Future], None]) -> None:
-        future = self._worker.submit(work)
+        future = concurrent.futures.Future()
 
+        def run() -> None:
+            try:
+                future.set_result(work())
+            except (ValueError, OSError) as e:
+                future.set_exception(e)
+
+        # Tk only works from its own thread, so it looks for the result instead of being told
         def look() -> None:
             if future.done():
                 done(future)
             else:
                 self.root.after(POLL_GAP, look)
+        threading.Thread(target=run, daemon=True).start()
         look()
 
     def _show_models(self, found: concurrent.futures.Future) -> None:
-        installed = [name.removesuffix(':latest') for name in found.result() or []]
+        installed = [name.removesuffix(':latest') for name in found.result()]
         self.model['values'] = list(dict.fromkeys(MODELS + installed))
 
     def _say(self, text: str, color: str) -> None:
@@ -132,6 +138,9 @@ class SettingsWindow:
 
     def _save(self) -> None:
         changes = self._changes()
+        if not changes:
+            self.root.destroy()
+            return
         self.save_button.state(['disabled'])
         self._say('Saving...', QUIET)
         self._in_background(lambda: _store(changes), self._saved)
@@ -140,26 +149,32 @@ class SettingsWindow:
         self.save_button.state(['!disabled'])
         try:
             stored.result()
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             self._say(str(e), 'firebrick')
         else:
             self.root.destroy()
 
     def run(self) -> None:
         self.root.mainloop()
-        self._worker.shutdown(wait=False, cancel_futures=True)
 
 
 def _label(choices: Dict[str, Any], current: Any) -> str:
     return next((label for label, value in choices.items() if value == current), str(current))
 
 
+# Ollama takes half a second to load, so setup only gets imported when it's needed
+def _installed_models() -> List[str]:
+    from asuka import setup
+    return setup.installed_models() or []
+
+
 def _store(changes: Dict[str, Any]) -> None:
     if 'senses.city' in changes:
+        from asuka import setup
         changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
     try:
         config.save(changes)
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         logger.error(f'Failed to save config/config.toml: {e}')
         raise ValueError("Couldn't save it, change config/config.toml by hand instead")
 
@@ -171,5 +186,13 @@ def open_window() -> bool:
     except tk.TclError as e:
         logger.info(f"Couldn't open the settings window: {e}")
         return False
-    window.run()
+    try:
+        window.run()
+    except KeyboardInterrupt:
+        pass
     return True
+
+
+# The tray starts it this way, without loading the rest of her
+if __name__ == '__main__':
+    open_window()

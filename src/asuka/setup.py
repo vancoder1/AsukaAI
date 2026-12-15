@@ -72,7 +72,7 @@ def installed_models() -> Optional[List[str]]:
     try:
         return [model.model for model in ollama.Client().list().models]
     except (ConnectionError, httpx.HTTPError) as e:
-        logger.error(f'Failed to list Ollama models: {e}')
+        logger.info(f"Couldn't list the Ollama models: {e}")
         return None
 
 

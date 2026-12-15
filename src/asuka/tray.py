@@ -75,6 +75,7 @@ class Tray:
         self.manager: Optional[Any] = None
         self.window = ctypes.windll.kernel32.GetConsoleWindow()
         self._state = 'starting'
+        self._settings: Optional[subprocess.Popen] = None
         self._closed = threading.Event()
         self._images = self._initialize_images()
         self.icon = self._initialize_icon()
@@ -149,7 +150,10 @@ class Tray:
         self.manager.toggle_mic()
 
     def _open_settings(self) -> None:
-        subprocess.Popen([sys.executable, '-m', 'asuka', '--setup'], cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+        if self._settings and self._settings.poll() is None:
+            return
+        self._settings = subprocess.Popen([sys.executable, '-m', 'asuka.settings_window'], cwd=ROOT,
+                                          creationflags=subprocess.CREATE_NO_WINDOW)
 
     def _open_config(self) -> None:
         if not os.path.exists(USER_CONFIG):
