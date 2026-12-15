@@ -23,7 +23,7 @@ def _file_handler() -> RotatingFileHandler:
 
 
 def delete_logs() -> None:
-    for path in glob.glob(os.path.join(LOG_DIR, '*.log*')):
+    for path in glob.glob(os.path.join(glob.escape(LOG_DIR), '*.log*')):
         try:
             os.remove(path)
         # Windows keeps a file that's in use, so that one gets emptied

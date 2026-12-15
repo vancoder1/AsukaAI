@@ -385,7 +385,7 @@ How much she can do depends on the system:
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
-- To make her forget everything, use **Forget everything** in [her settings](#-configuration). It deletes the old copies too, and while she runs it waits for her next start. To keep a copy, rename the file instead. `data/place.json` has the city she found for the weather.
+- To make her forget everything, use **Forget everything** in [her settings](#-configuration). It deletes the old copies too, and while she runs it waits for her next start. Memories from `--session` stay. To keep a copy, rename the file instead. `data/place.json` has the city she found for the weather.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like, her settings have a button for it.
 - Your voice, her memory and the logs stay on your computer, see [Offline and privacy](#offline-and-privacy).

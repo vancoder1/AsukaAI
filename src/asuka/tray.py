@@ -72,7 +72,7 @@ def add_to_start_menu() -> None:
 def start_with_windows(on: bool) -> None:
     if on:
         make_link(STARTUP_LINK, ' --hidden', SW_SHOWMINNOACTIVE)
-    else:
+    elif os.path.exists(STARTUP_LINK):
         os.remove(STARTUP_LINK)
 
 
