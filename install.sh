@@ -70,7 +70,7 @@ echo "Downloading models..."
 uv run --locked asuka --download || echo "[WARNING] Some downloads didn't finish, the first start will try again"
 
 echo "Installation complete! Run ./start.sh to launch"
-echo "To change her microphone, speakers, voice or model later, run ./start.sh --setup"
+echo "To change her microphone, speakers, voice or model later, run ./settings.sh"
 
 # Only asked when someone is there to answer, not when another script runs this
 if [ -t 0 ]; then
