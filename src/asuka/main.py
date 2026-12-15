@@ -74,11 +74,13 @@ class ConversationManager:
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
 
     def _initialize_lock(self) -> IO[str]:
-        session_lock = memory.lock(os.path.join(ai_model.HISTORY_DIR, f'{self.session_id}.lock'))
+        session = os.path.join(ai_model.HISTORY_DIR, self.session_id)
+        session_lock = memory.lock(f'{session}.lock')
         if not session_lock:
             logger.error(f"Failed to start, Asuka is already running with session '{self.session_id}'")
             raise console.Failure(f"Failed to start, Asuka is already running with session '{self.session_id}'",
                                   'Close her other window first')
+        memory.forget_if_asked(session)
         return session_lock
 
     def _stop_telemetry(self) -> None:
