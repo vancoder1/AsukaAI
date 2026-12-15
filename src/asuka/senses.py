@@ -143,7 +143,8 @@ class Senses:
 
     def _find_place(self) -> Optional[Dict[str, Any]]:
         if self.city not in ('', 'auto'):
-            place = weather.find_city(self.city)
+            # Looked up once, not on every start
+            place = weather.remembered(self.city) or weather.find_city(self.city)
             if not place:
                 logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
                 # It won't be found next time either

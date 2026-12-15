@@ -69,10 +69,11 @@ def place_name(place: Dict[str, Any]) -> str:
     return ', '.join(dict.fromkeys(place[key] for key in ('name', 'admin1', 'country') if place.get(key)))
 
 
+# Rounded to about 10 km, the weather is the same and it says less about where you live
 def now(place: Dict[str, Any]) -> str:
     fahrenheit = place['country_code'] in FAHRENHEIT
     response = httpx.get(FORECAST_URL, timeout=10, params={
-        'latitude': place['latitude'], 'longitude': place['longitude'], 'current': 'temperature_2m,weather_code',
+        'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1), 'current': 'temperature_2m,weather_code',
         'temperature_unit': 'fahrenheit' if fahrenheit else 'celsius'})
     response.raise_for_status()
     current = response.json()['current']
