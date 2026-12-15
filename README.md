@@ -323,7 +323,7 @@ How much she can see depends on the system:
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
-- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com). Without a city she first asks [ipapi.co](https://ipapi.co) where your internet address is.
+- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com). Without a city she first asks [ipwho.is](https://ipwho.is) where your internet address is.
 
 ## 🩺 Troubleshooting
 

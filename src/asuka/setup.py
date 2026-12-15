@@ -89,7 +89,7 @@ def _show_choices() -> None:
                                         'dim')))
     console.window.print(Text.assemble(('City    ', 'bold'), 'like Springfield, Illinois, for the weather and holidays, '
                                        'auto to guess it, none for no weather',
-                                       ('\n        auto asks ipapi.co where your internet address is', 'dim')))
+                                       ('\n        auto asks ipwho.is where your internet address is', 'dim')))
     console.window.print()
 
 
