@@ -1,6 +1,6 @@
 [project]
 name = "asukaai"
-version = "3.0.0"
+version = "3.1.0"
 description = "Your personal offline AI companion"
 readme = "README.md"
 license = "Apache-2.0"
