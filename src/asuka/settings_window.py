@@ -34,6 +34,10 @@ POLL_GAP = 50
 QUIET, PROBLEM = '#b8b8b8', '#ff8a80'
 # The theme's own text is a little small to read
 TEXT_SCALE = 1.15
+# How tall a screen has to be for the window to fit, without any scaling
+SCREEN_HEIGHT = 750
+# The taskbar and the title bar
+BARS = '68p'
 BODY = 'SunValleyBodyFont'
 PAD, GAP = '14p', '6p'
 # From dwmapi.h
@@ -67,20 +71,23 @@ class SettingsWindow:
         root.withdraw()
         root.title('Asuka settings')
         root.resizable(False, False)
-        self._initialize_theme(root)
-        root.bind('<Escape>', lambda event: root.destroy())
+        scale = min(max(1, root.winfo_fpixels('1i') / 96), root.winfo_screenheight() / SCREEN_HEIGHT)
+        # In pixels per point
+        root.tk.call('tk', 'scaling', scale * 96 / 72)
+        self._initialize_theme(root, scale)
+        root.bind('<Escape>', self._close_unchanged)
         if sys.platform == 'win32':
             root.iconbitmap(ICON)
             self._darken_title_bar(root)
         return root
 
-    def _initialize_theme(self, root: tk.Tk) -> None:
+    def _initialize_theme(self, root: tk.Tk, scale: float) -> None:
         sv_ttk.set_theme('dark', root)
         # Its fonts are in pixels, so they stay small on a scaled screen
         for name in font.names(root):
             if name.startswith('SunValley'):
                 named = font.nametofont(name, root)
-                named.configure(size=round(named['size'] * TEXT_SCALE * root.winfo_fpixels('1i') / 96))
+                named.configure(size=round(named['size'] * TEXT_SCALE * scale))
         root.option_add('*TCombobox*Listbox.font', BODY)
 
     def _darken_title_bar(self, root: tk.Tk) -> None:
@@ -136,7 +143,7 @@ class SettingsWindow:
                                         'A line or two about you, like your name')
         self.forget_button = self._add_action(
             tab, 'Her memory', 'Forget everything', 'What she knows about you, her diary and your chats', _forget,
-            'She forgets everything about you and all your talks, old copies too. There is no way back.')
+            'She forgets everything about you and all your talks, old copies too. There is no way back. Memories from --session stay.')
         self.logs_button = self._add_action(
             tab, 'Logs', 'Delete the logs', 'They have everything you said to her', _delete_logs,
             'This deletes every log she kept. Her memory stays.')
@@ -159,7 +166,8 @@ class SettingsWindow:
     def _add_row(self, tab: ttk.Frame, title: str, widget: tk.Widget, hint: str = '') -> None:
         row = tab.grid_size()[1]
         ttk.Label(tab, text=title).grid(row=row, column=0, sticky='w', padx=(0, PAD), pady=GAP)
-        widget.grid(row=row, column=1, sticky='ew', pady=GAP)
+        # A click next to a wide switch would flip it too
+        widget.grid(row=row, column=1, sticky='w' if isinstance(widget, ttk.Checkbutton) else 'ew', pady=GAP)
         if hint:
             ttk.Label(tab, text=hint, foreground=QUIET).grid(row=row + 1, column=1, sticky='w')
 
@@ -173,7 +181,7 @@ class SettingsWindow:
         box.set(next(label for label, value in choices.items() if value == current))
         # The picked text stays highlighted otherwise
         box.bind('<<ComboboxSelected>>', lambda event: box.selection_clear())
-        self.answers[key] = lambda: choices.get(box.get().strip(), box.get().strip())
+        self.answers[key] = lambda: choices.get(box.get(), box.get().strip())
         self._add_row(tab, title, box, hint)
         return box
 
@@ -277,6 +285,11 @@ class SettingsWindow:
             return None
         return self.startup.get()
 
+    # Escape is also how people leave a text box, so it doesn't throw away changes
+    def _close_unchanged(self, event: tk.Event) -> None:
+        if not self._changes() and self._startup_change() is None:
+            self.root.destroy()
+
     def _save(self) -> None:
         changes, startup = self._changes(), self._startup_change()
         if not changes and startup is None:
@@ -295,7 +308,14 @@ class SettingsWindow:
         else:
             self.root.destroy()
 
+    def _place(self) -> None:
+        self.root.update_idletasks()
+        left = (self.root.winfo_screenwidth() - self.root.winfo_reqwidth()) // 2
+        top = (self.root.winfo_screenheight() - self.root.winfo_reqheight() - self.root.winfo_pixels(BARS)) // 2
+        self.root.geometry(f'+{left}+{max(0, top)}')
+
     def run(self) -> None:
+        self._place()
         self.root.deiconify()
         self.root.mainloop()
 
@@ -349,14 +369,14 @@ def _store(changes: Dict[str, Any], startup: Optional[bool]) -> None:
     if 'senses.city' in changes:
         from asuka import setup
         changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
+    if startup is not None:
+        _set_startup(startup)
     try:
         if changes:
             config.save(changes)
     except (ValueError, OSError) as e:
         logger.error(f'Failed to save config/config.toml: {e}')
         raise ValueError("Couldn't save it, change config/config.toml by hand instead")
-    if startup is not None:
-        _set_startup(startup)
 
 
 def open_window() -> bool:
