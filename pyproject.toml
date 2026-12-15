@@ -16,6 +16,7 @@ dependencies = [
     "onnxruntime>=1.32.0",
     "pillow>=13.0.0",
     "psutil>=7.2.2",
+    "pycaw>=20240316 ; sys_platform == 'win32'",
     "pystray>=0.19.5 ; sys_platform == 'win32'",
     "rich>=15.0.0",
     "sentencepiece>=0.2.3",
