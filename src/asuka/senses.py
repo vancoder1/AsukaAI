@@ -72,7 +72,7 @@ class Senses:
         self.holidays: Optional[holidays.HolidayBase] = None
         self._weather = ''
         self._weather_error = ''
-        self._app: Optional[Tuple[str, str]] = None
+        self._app: Optional[Tuple[str, str, bool]] = None
         self._app_in_front = False
         self._app_since = time.time()
         # None when the system can't tell
@@ -164,16 +164,18 @@ class Senses:
         self._playing = self.desktop.now_playing()
 
     def _app_text(self, now: float) -> str:
-        name, title = self._app
+        name, title, game = self._app
         if title.endswith(f' - {name}'):
             title = title[:-len(f' - {name}')]
         name, title = _clean(name), _clean(title)[:TITLE_LENGTH]
-        text = f'{name}, "{title}"' if title and title != name else name
+        # A game's title is only its name again
+        text = f'{name}, "{title}"' if title and title != name and not game else name
         if not self._app_in_front:
             return f'Last app they had in front: {text}'
+        start = f'Playing the game {text}' if game else f'On their screen: {text}'
         if now - self._app_since >= 60 * 60:
-            return f'On their screen: {text}, for {_over(now - self._app_since)}'
-        return f'On their screen: {text}'
+            return f'{start}, for {_over(now - self._app_since)}'
+        return start
 
     def _playing_text(self) -> str:
         title, artist = self._playing or ('', '')

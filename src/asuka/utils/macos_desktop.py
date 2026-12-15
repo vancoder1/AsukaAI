@@ -47,9 +47,9 @@ OWN_APP = _front_name()
 
 
 # Window titles need the accessibility permission, so it's only the app
-def front_app() -> Optional[Tuple[str, str]]:
+def front_app() -> Optional[Tuple[str, str, bool]]:
     name = _front_name()
-    return (name, '') if name and name != OWN_APP else None
+    return (name, '', False) if name and name != OWN_APP else None
 
 
 def idle_seconds() -> Optional[float]:
