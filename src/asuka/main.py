@@ -74,11 +74,18 @@ class ConversationManager:
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
 
     def _initialize_lock(self) -> IO[str]:
-        session_lock = memory.lock(os.path.join(ai_model.HISTORY_DIR, f'{self.session_id}.lock'))
+        session = os.path.join(ai_model.HISTORY_DIR, self.session_id)
+        session_lock = memory.lock(f'{session}.lock')
         if not session_lock:
             logger.error(f"Failed to start, Asuka is already running with session '{self.session_id}'")
             raise console.Failure(f"Failed to start, Asuka is already running with session '{self.session_id}'",
                                   'Close her other window first')
+        try:
+            memory.forget_if_asked(session)
+        except OSError as e:
+            logger.error(f'Failed to forget everything: {e}')
+            raise console.Failure('Failed to forget everything, as asked in the settings',
+                                  'Close what has her memory in data/chats open, then start her again')
         return session_lock
 
     def _stop_telemetry(self) -> None:
@@ -300,7 +307,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--hidden', action='store_true', help='Start with the window hidden in the tray, Windows only')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
-    parser.add_argument('--setup', action='store_true', help='Pick her microphone, speakers, voice and model, with --text in the terminal')
+    parser.add_argument('--setup', action='store_true', help='Open her settings, with --text it asks in the terminal')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
     parser.add_argument('--check', action='store_true', help='Say back what she hears, to check the mic and speakers')
     return parser.parse_args()

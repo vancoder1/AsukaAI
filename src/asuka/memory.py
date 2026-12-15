@@ -1,4 +1,5 @@
 import datetime
+import glob
 import json
 import os
 import re
@@ -164,6 +165,29 @@ def lock(path: str) -> Optional[IO[str]]:
         file.close()
         return None
     return file
+
+
+# Her memory of one session with the old copies of it, the path comes without .json
+def forget(session: str) -> None:
+    for path in glob.glob(f'{glob.escape(session)}.json*') + glob.glob(f'{glob.escape(session)}.forget'):
+        os.remove(path)
+
+
+def forget_if_asked(session: str) -> None:
+    if os.path.exists(f'{session}.forget'):
+        logger.info('Forgetting everything, as asked in the settings')
+        forget(session)
+
+
+# While she runs she would save it all again, so then it waits for her next start
+def ask_to_forget(session: str) -> bool:
+    session_lock = lock(f'{session}.lock')
+    if not session_lock:
+        open(f'{session}.forget', 'w').close()
+        return False
+    with session_lock:
+        forget(session)
+    return True
 
 
 def day_name(date: str) -> str:

@@ -23,6 +23,7 @@ dependencies = [
     "rich>=15.0.0",
     "sentencepiece>=0.2.3",
     "sounddevice>=0.5.6",
+    "sv-ttk>=2.6.1",
     "winrt-windows-media-control>=4!10.0.28000.3231 ; sys_platform == 'win32'",
 ]
 

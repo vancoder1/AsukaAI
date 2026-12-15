@@ -73,6 +73,8 @@ how you sound. What the user says comes from speech recognition, so if a word lo
 likely meant.
 
 One more thing: never say "Seriously?", say what you think instead."""
+# A line or two about you that she never forgets, like your name
+about_you = ""
 # Long term memory goes in history_dir/session_id.json
 history_dir = "data/chats"
 session_id = "asuka_session"

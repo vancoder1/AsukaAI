@@ -214,7 +214,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
-| `--setup` | Open her settings to pick her microphone, speakers, voice, model and city, then exit. With `--text` it asks in the terminal instead |
+| `--setup` | Open her settings, like her microphone, voice, model and what she remembers, then exit. With `--text` it asks in the terminal instead |
 | `--check` | She says back what she heard instead of answering, to check the mic and speakers. Ollama and her memory aren't used |
 | `--download` | Download everything she needs and exit, the installer runs this |
 | `--hidden` | Start with the window hidden in the tray, Windows only |
@@ -253,6 +253,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
+| `llama.about_you` | `""` | A line or two about you that she never forgets, like your name |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
 | `llama.session_id` | `"asuka_session"` | Name of the memory file in that folder |
 | `llama.max_token_limit` | `4096` | How long the recent messages get before the oldest are moved into her memory |
@@ -384,9 +385,9 @@ How much she can do depends on the system:
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
-- To make her forget everything, delete the file, or rename it to keep a copy. `data/place.json` has the city she found for the weather.
+- To make her forget everything, use **Forget everything** in [her settings](#-configuration). It deletes the old copies too, and while she runs it waits for her next start. Memories from `--session` stay. To keep a copy, rename the file instead. `data/place.json` has the city she found for the weather.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
-- `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
+- `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like, her settings have a button for it.
 - Your voice, her memory and the logs stay on your computer, see [Offline and privacy](#offline-and-privacy).
 
 ## 🩺 Troubleshooting

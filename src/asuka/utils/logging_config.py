@@ -1,4 +1,5 @@
 import datetime as dt
+import glob
 import logging
 import os
 from logging.handlers import RotatingFileHandler
@@ -19,6 +20,15 @@ def _file_handler() -> RotatingFileHandler:
     handler.setFormatter(logging.Formatter(
         '%(asctime)s | %(levelname)-8s | %(name)s | %(filename)s:%(lineno)d | %(message)s', DATE_FORMAT))
     return handler
+
+
+def delete_logs() -> None:
+    for path in glob.glob(os.path.join(glob.escape(LOG_DIR), '*.log*')):
+        try:
+            os.remove(path)
+        # Windows keeps a file that's in use, so that one gets emptied
+        except PermissionError:
+            open(path, 'w').close()
 
 
 def configure_logger(name: str) -> logging.Logger:
