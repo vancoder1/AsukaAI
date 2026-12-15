@@ -38,9 +38,11 @@ name = "asukaai"
 version = "3.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "glfw", marker = "sys_platform == 'win32'" },
     { name = "holidays" },
     { name = "httpx" },
     { name = "livekit" },
+    { name = "moderngl", marker = "sys_platform == 'win32'" },
     { name = "moonshine-voice" },
     { name = "mss" },
     { name = "numpy" },
@@ -58,9 +60,11 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "glfw", marker = "sys_platform == 'win32'", specifier = ">=2.11.1" },
     { name = "holidays", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "livekit", specifier = ">=1.3.0" },
+    { name = "moderngl", marker = "sys_platform == 'win32'", specifier = ">=5.13.0" },
     { name = "moonshine-voice", specifier = ">=0.1.6" },
     { name = "mss", specifier = ">=10.2.0" },
     { name = "numpy", specifier = ">=2.5.5" },
@@ -185,6 +189,27 @@ wheels = [
 ]
 
 [[package]]
+name = "glcontext"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/d6/83b14eafebeb525abbde7bf2e7ce78a6a6bf3d448be68a7496dcd1365002/glcontext-3.2.0.tar.gz", hash = "sha256:7a6c77abc4316426c1bef5ed5bf8aad4513d0e9b21ace0ac021a18b0c6c980f9", size = 16606, upload-time = "2026-11-30T11:45:01.265Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/ac/cf399dc89e4941765acaab9135a6245bbba307953e1e00e77ed0ab4bde8f/glcontext-3.2.0-cp312-cp312-win32.whl", hash = "sha256:e4834b1e1035fd588acdf8dce82412bb66d43565becf8f11f6b9e26b08fe9cd4", size = 11849, upload-time = "2026-11-30T11:45:31.167Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/56/462a2be56942a0842141c1cb73b51d1248022b4055915de09fa9c3687858/glcontext-3.2.0-cp312-cp312-win_amd64.whl", hash = "sha256:2774c27a2cc2efd70c5ddbf2c447fec5b9da1b84db94da057abf421c3249f15a", size = 12684, upload-time = "2026-11-30T11:45:32.091Z" },
+    { url = "https://files.pythonhosted.org/packages/87/d2/ae7d1669586702cd3511b86e71af2d6bd110bba2f0d9a09fac02bd17af0c/glcontext-3.2.0-cp312-cp312-win_arm64.whl", hash = "sha256:689e27e688f4d2982a4c36f5002828143896723c5d10bc0544913d6b900cc6d5", size = 12411, upload-time = "2026-11-30T11:45:33.216Z" },
+]
+
+[[package]]
+name = "glfw"
+version = "2.11.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/26/126cc7ca4ec7ce5e843b3a2f44f2f71b676e1a571cb2470f9a231d11e64e/glfw-2.11.1.tar.gz", hash = "sha256:2f5ed28b393f01437af3a1c105c8746ef08e2d6081c9f017c7e1c17439ab2592", size = 36448, upload-time = "2026-12-09T14:59:04.012Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0c/8d/556909d13c089f03038b45d4746e46d1fd0385fcb150d218fedf92838f93/glfw-2.11.1-py2.py3-none-win32.whl", hash = "sha256:1645c154913f208b484296aafe22d836b2e5d99134b412ad501122d0300730db", size = 557736, upload-time = "2026-12-09T14:59:02.691Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/f7/ae7ede9fdeb304a5f41451657eb4352da8e2d18d5755a8f387a7b3176aa6/glfw-2.11.1-py2.py3-none-win_amd64.whl", hash = "sha256:a2b6b94de754b8358949b701af4f3ee19a3387906456d7d55252c32b9e500863", size = 564514, upload-time = "2026-12-09T14:59:01.223Z" },
+]
+
+[[package]]
 name = "google-crc32c"
 version = "1.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -294,6 +319,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec958cb99bd3efefba235e65cdeb9c84d24a8293ba1d90/mdurl-0.1.2.tar.gz", hash = "sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba", size = 8729, upload-time = "2022-08-14T12:40:10.846Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8", size = 9979, upload-time = "2022-08-14T12:40:09.779Z" },
+]
+
+[[package]]
+name = "moderngl"
+version = "5.13.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "glcontext" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/92/8a/c39cf051226c51105aac20bbe613a0ef05d006c2f2b2403fad25ca80a23c/moderngl-5.13.0.tar.gz", hash = "sha256:7e8b39e85702e097c4d680f6cc0c51aabf0c1eac741719a159ac405d37c95404", size = 204155, upload-time = "2026-10-07T11:56:26.639Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/43/67/bb1e4e43b85dc1eb3b04172a02e3f8f499ab76303ecc9483fe0bc5bf3b45/moderngl-5.13.0-cp312-cp312-win32.whl", hash = "sha256:4d715f876b1cd430d76ca12aa2744ff2e120a6ef9e89446777bd8e1cddb96fce", size = 103266, upload-time = "2026-10-07T11:55:30.724Z" },
+    { url = "https://files.pythonhosted.org/packages/50/c2/36775568c48af98997d8abfdcc3ea0af254af1ef2d1128b152f948207ea6/moderngl-5.13.0-cp312-cp312-win_amd64.whl", hash = "sha256:9fa18165d2e1d4c2e7587540fb7938b45f576c66cf14dc2ca672dc63dd124d64", size = 110202, upload-time = "2026-10-07T11:55:32.259Z" },
 ]
 
 [[package]]
