@@ -253,6 +253,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
+| `llama.about_you` | `""` | A line or two about you that she never forgets, like your name |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
 | `llama.session_id` | `"asuka_session"` | Name of the memory file in that folder |
 | `llama.max_token_limit` | `4096` | How long the recent messages get before the oldest are moved into her memory |

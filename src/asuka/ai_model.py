@@ -21,6 +21,9 @@ logger = lc.configure_logger(__name__)
 
 LLAMA_MODEL = config.get('llama.model')
 SYSTEM_PROMPT = config.get('llama.system_prompt')
+ABOUT_YOU = config.get('llama.about_you')
+if ABOUT_YOU:
+    SYSTEM_PROMPT += f'\n\nThe user wants you to always know this about them: {ABOUT_YOU}'
 HISTORY_DIR = os.path.join(ROOT, config.get('llama.history_dir'))
 SESSION_ID = config.get('llama.session_id')
 MAX_TOKEN_LIMIT = config.get('llama.max_token_limit')
