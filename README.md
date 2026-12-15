@@ -122,7 +122,7 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 
     It installs [uv](https://docs.astral.sh/uv/) if you don't have it. uv uses a Python 3.12 you already have or downloads its own into your user folder, and puts everything else into a `.venv` folder inside the project. Running it again is safe.
 
-    It gets Ollama through winget on Windows and with Ollama's own script on Linux and macOS, which can ask for your password. If you set `OLLAMA_HOST`, that step is skipped.
+    It gets Ollama through winget on Windows and with Ollama's own script on Linux and macOS, which can ask for your password. If Ollama already runs, or `OLLAMA_HOST` points to another computer, that step is skipped.
 
     Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
@@ -406,7 +406,7 @@ Your chat history is converted on the first start, and the original stays next t
 - On Windows, untick **Start with Windows** in her tray menu first if you ticked it, and remove her from the Start menu.
 - Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
 - The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
-- Remove the language model with `ollama rm gemma4:e4b`.
+- Remove the language model with `ollama rm gemma4:e4b`. If nothing else uses Ollama, uninstall it too: in the Windows settings under installed apps, by deleting the app on macOS, or with [these steps](https://docs.ollama.com/linux#uninstall) on Linux.
 - uv can be removed with [these steps](https://docs.astral.sh/uv/getting-started/installation/#uninstallation).
 
 ## 🤝 Contributing
