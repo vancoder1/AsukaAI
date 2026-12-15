@@ -134,12 +134,12 @@ class Senses:
             return False
 
     def _remember_place(self) -> None:
-        if self.holidays is not None:
+        if self.place:
             return
-        place = weather.remembered(self.city)
-        if place:
-            self.holidays = _holidays_for(place)
-            logger.info(f'Holidays for {weather.place_name(place)}, the weather needs her online')
+        self.place = weather.remembered(self.city)
+        if self.place:
+            self.holidays = _holidays_for(self.place)
+            logger.info(f'Kept offline, so only the holidays for {weather.place_name(self.place)}')
 
     def _find_place(self) -> Optional[Dict[str, Any]]:
         if self.city not in ('', 'auto'):
