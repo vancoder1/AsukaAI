@@ -1,10 +1,15 @@
+import json
+import os
 from typing import Any, Dict, Optional
 
 import httpx
 
+from asuka import ROOT
+
 GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 LOCATION_URL = 'https://ipwho.is/'
 FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
+PLACE_FILE = os.path.join(ROOT, 'data', 'place.json')
 # The countries that still go by Fahrenheit
 FAHRENHEIT = {'US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
 # WMO weather codes, from the Open-Meteo docs
@@ -43,6 +48,21 @@ def find_me() -> Dict[str, Any]:
     return {'name': found['city'], 'admin1': found['region'], 'region_code': found.get('region_code'),
             'country': found['country'], 'country_code': found['country_code'], 'latitude': found['latitude'],
             'longitude': found['longitude']}
+
+
+# The last place found for a city, so she still knows its holidays while she's kept offline
+def remember(city: str, place: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(PLACE_FILE), exist_ok=True)
+    with open(PLACE_FILE, 'w', encoding='utf-8') as file:
+        json.dump({'city': city, 'place': place}, file)
+
+
+def remembered(city: str) -> Optional[Dict[str, Any]]:
+    if not os.path.exists(PLACE_FILE):
+        return None
+    with open(PLACE_FILE, encoding='utf-8') as file:
+        found = json.load(file)
+    return found['place'] if found['city'] == city else None
 
 
 def place_name(place: Dict[str, Any]) -> str:

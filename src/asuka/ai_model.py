@@ -10,10 +10,11 @@ import ollama
 from asuka import ROOT
 from asuka import console
 from asuka import memory
-from asuka.actions import ABOUT, Actions
+from asuka.actions import Actions, about
 from asuka.senses import Senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 from asuka.utils import ollama_service
 
 logger = lc.configure_logger(__name__)
@@ -52,7 +53,14 @@ OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
 
 
+# These run on Ollama's servers, even though Ollama itself is here
+def _is_cloud(model_name: str) -> bool:
+    return model_name.endswith('cloud')
+
+
 def preload(model_name: str) -> None:
+    if offline.active and _is_cloud(model_name):
+        return
     try:
         # Without a prompt it only loads the model, another num_ctx would load it again later
         ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
@@ -94,11 +102,19 @@ def _find_model(client: ollama.Client, model_name: str) -> None:
             logger.error(f'Failed to find model {model_name}: {re.error}')
             raise console.Failure(f'Failed to find model {model_name}',
                                   'llama.model has to be a model from https://ollama.com/library')
+        # Ollama would do the download, so it has to be stopped here
+        if offline.active:
+            logger.error(f'Failed to find model {model_name}, it has to be downloaded and she is kept offline')
+            raise console.Failure(f'Failed to find model {model_name}', offline.hint())
         logger.info(f'Model {model_name} not found, attempting to pull it...')
         _pull_model(client, model_name)
 
 
 def connect(model_name: str) -> ollama.Client:
+    if offline.active and _is_cloud(model_name):
+        logger.error(f'Failed to use {model_name}, it runs online and she is kept offline')
+        raise console.Failure(f'Failed to use {model_name}, it runs online',
+                              'She is kept offline. Pick a model without cloud in its name, or turn off network.offline')
     client = ollama.Client()
     try:
         _find_model(client, model_name)
@@ -187,7 +203,7 @@ class AIModel:
         today = datetime.date.today()
         surroundings = self.senses.about(today) if self.senses else ''
         if self.actions:
-            surroundings += f'\n\n{ABOUT}'
+            surroundings += f'\n\n{about()}'
         with self._lock:
             system = memory.system_prompt(self.system_prompt, self.history, today, surroundings)
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)

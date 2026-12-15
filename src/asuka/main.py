@@ -17,6 +17,7 @@ from asuka import mood_tags
 from asuka import senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -26,6 +27,7 @@ PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libpo
                   'Text mode with --mute works without it')
 MUTE_HOTKEY = config.get('stt.mute_hotkey')
 SHOW_PET = config.get('pet.show')
+OFFLINE = config.get('network.offline')
 
 
 # Says back what she heard, so Ollama and her memory stay out of --check
@@ -345,7 +347,8 @@ def _start_pet() -> Any:
 
 
 def _print_header(session_id: str) -> None:
-    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
+    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'),
+                           (' · offline' if OFFLINE else '', 'dim'))
     console.window.print(header)
 
 
@@ -365,6 +368,8 @@ def main() -> None:
             logger.info('Exiting the program...')
             done = False
         sys.exit(0 if done else 1)
+    if OFFLINE:
+        offline.block()
     if sys.platform == 'win32':
         from asuka.utils import power
         power.stop_throttling()
