@@ -49,7 +49,7 @@ The installer sets up everything, Ollama too, opens her settings so you can pick
 
 ## 🌟 Features
 
-- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather does. `senses.city = "none"` keeps her fully offline.
+- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather and what you ask her to open or look up do. One setting [keeps her fully offline](#offline-and-privacy).
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
@@ -334,6 +334,30 @@ How much she can see depends on the system:
 
 `senses.desktop = false` turns off everything but the weather and holidays.
 
+### Offline and privacy
+
+Your voice, her memory and the logs never leave your computer. What you say, what she remembers and what she notices go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model.
+
+While she's online, this is all she connects to:
+
+- **[Open-Meteo](https://open-meteo.com)** for the weather, every half hour. It gets your location rounded to about 10 km, and the name of your city once when you set it.
+- **[ipwho.is](https://ipwho.is)** to guess your city from your internet address, on every start. Set your city and she never asks it.
+- **YouTube** to find a video when you ask her to play something. Websites and searches open in your own browser.
+- **Hugging Face, GitHub, Moonshine and Ollama** to download models, once.
+
+There's no account and no tracking in her. ONNX Runtime, which runs her voice, reports to Microsoft on Windows by default, she turns that off.
+
+To keep her fully offline, tick it in [her settings](#-configuration) or put this in your `config/config.toml`:
+
+```toml
+[network]
+offline = true
+```
+
+Then she can't reach anything but Ollama, and neither can the libraries she uses. Talking, her memory, the desktop, timers, your music, apps and the screen all work the same. She loses the weather, YouTube, websites and web searches, and says so when you ask. Holidays still work if she found your city before or you set it in her settings, which looks it up once when you save. Models have to be downloaded first, the installer does that, or `--download` later. `-cloud` models don't work.
+
+Ollama is a program of its own and looks for updates by itself. To turn off its cloud too, set the environment variable `OLLAMA_NO_CLOUD=1` and restart it.
+
 ### What she can do
 
 Ask her the way you'd ask a friend sitting at your computer, and she does it and answers in her own words:
@@ -362,7 +386,7 @@ How much she can do depends on the system:
 - To make her forget everything, delete the file, or rename it to keep a copy.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
 - `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like.
-- Your voice, her memory and the logs stay on your computer. What you say and what she remembers about you go to Ollama, which runs here too, unless you point `OLLAMA_HOST` at another computer or pick a `-cloud` model. What she notices on your computer is kept with your message in her memory file and goes to Ollama with it. Other than that, the internet is only used to install, update and download models, and for the weather, which sends your city to [Open-Meteo](https://open-meteo.com). Without a city she first asks [ipwho.is](https://ipwho.is) where your internet address is.
+- Your voice, her memory and the logs stay on your computer, see [Offline and privacy](#offline-and-privacy).
 
 ## 🩺 Troubleshooting
 
