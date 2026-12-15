@@ -91,7 +91,7 @@ city = ""
 desktop = true
 
 [network]
-# Keeps her off the internet: no weather, websites, web searches or downloads, the rest of her still works
+# Keeps her off the internet, without weather, websites, web searches and downloads
 offline = false
 
 [pet]

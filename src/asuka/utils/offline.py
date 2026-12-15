@@ -11,7 +11,8 @@ logger = lc.configure_logger(__name__)
 ONLINE_HINT = "Check that you're online, it only has to download once"
 OFFLINE_HINT = 'She is kept offline. Run her once with --download to get it, or turn off network.offline'
 # Where in each event's arguments the host or the address is
-EVENTS = {'socket.connect': 1, 'socket.sendto': 1, 'socket.getaddrinfo': 0, 'socket.gethostbyname': 0}
+EVENTS = {'socket.connect': 1, 'socket.sendto': 1, 'socket.sendmsg': 1, 'socket.getaddrinfo': 0,
+          'socket.gethostbyname': 0, 'socket.gethostbyaddr': 0, 'socket.getnameinfo': 0}
 LOCAL = {'localhost', '127.0.0.1', '::1', '0.0.0.0', '::'}
 
 active = False
@@ -37,7 +38,7 @@ def _refuse(event: str, args: Tuple[Any, ...]) -> None:
     # Sockets inside this computer have a path, not a host and a port
     host = target[0] if isinstance(target, tuple) else target if 'host' in event or 'addr' in event else None
     if host is not None and (host.decode() if isinstance(host, bytes) else host) not in _allowed:
-        raise ConnectionError(f'{host} is online and she is kept offline')
+        raise ConnectionError(f"{host} isn't allowed while she is kept offline")
 
 
 # The libraries she uses go through this too, not only her own code

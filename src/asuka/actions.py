@@ -367,7 +367,7 @@ class Actions:
         if url and not offline.active:
             webbrowser.open(url)
             return f'You opened {what} in their browser'
-        opened = None if url else self.control.open_app(what)
+        opened = self.control.open_app(what)
         if opened:
             return f'You opened {opened} for them'
         if offline.active:
