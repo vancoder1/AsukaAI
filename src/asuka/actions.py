@@ -1,0 +1,449 @@
+import datetime
+import difflib
+import json
+import os
+import re
+import sys
+import threading
+import webbrowser
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import quote_plus
+
+import httpx
+import mss
+
+from asuka.memory import Chat
+from asuka.utils import logging_config as lc
+
+logger = lc.configure_logger(__name__)
+
+ACTIONS = {
+    'pause': 'pause the music or video that is playing',
+    'play': 'resume playing, or play a song, artist or video they name (put it in what)',
+    'next': 'skip to the next song',
+    'previous': 'go back to the previous song',
+    'volume_up': 'make the sound louder',
+    'volume_down': 'make the sound quieter',
+    'set_volume': 'set the volume to a number (put it in level)',
+    'mute': 'mute the sound',
+    'unmute': 'unmute the sound',
+    'open': 'open an app, game, folder or website (its name in what)',
+    'close': 'close an app or game (its name in what)',
+    'search': 'search the web (the search words in what)',
+    'search_youtube': 'search YouTube without playing anything (the search words in what)',
+    'timer': 'start a timer (how long in when, a name for it in what)',
+    'reminder': 'remind them of something later (what to remind in what, the time or delay in when)',
+    'cancel_timer': 'cancel a timer, reminder or alarm',
+    'timers': 'tell them what timers and reminders are set and how long is left',
+    'lock': 'lock the computer',
+    'sleep': 'put the computer to sleep',
+    'screenshot': 'take a screenshot',
+    'show_desktop': 'minimize all windows to show the desktop',
+    'brightness_up': 'make the screen brighter',
+    'brightness_down': 'make the screen darker',
+    'set_brightness': 'set the screen brightness to a number (put it in level)',
+}
+COMMAND_PROMPT = (
+    "You sort what the user just said to Asuka, the companion who lives on their computer. Pick an action only "
+    "when they ask or tell her to do it on the computer now. Pick none when they talk about themselves or the "
+    "past, say how something is or was, ask her to do something herself like sing or talk, ask something she "
+    "can just answer, like the weather or the time, or use the word in another sense.\n\nActions:\n"
+    + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
+    '\n\nExamples:\n'
+    '"could you pause it" -> {"action": "pause", "what": "", "when": "", "level": null}\n'
+    '"I paused my show earlier" -> {"action": "none", "what": "", "when": "", "level": null}\n'
+    '"open notepad please" -> {"action": "open", "what": "Notepad", "when": "", "level": null}\n'
+    '"I\'m heading to bed" -> {"action": "none", "what": "", "when": "", "level": null}\n'
+    '"remind me to call Sam at 5" -> {"action": "reminder", "what": "call Sam", "when": "at 5", "level": null}\n'
+    '"remind me of your favorite movie" -> {"action": "none", "what": "", "when": "", "level": null}\n'
+    '"turn it up to 70" -> {"action": "set_volume", "what": "", "when": "", "level": 70}\n'
+    '"the movie was way too loud" -> {"action": "none", "what": "", "when": "", "level": null}\n\n'
+    'The user said: "{text}"')
+COMMAND_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'action': {'type': 'string', 'enum': ['none'] + list(ACTIONS)},
+        'what': {'type': 'string'},
+        'when': {'type': 'string'},
+        'level': {'type': ['integer', 'null']},
+    },
+    'required': ['action', 'what', 'when', 'level'],
+}
+# Only what gets past this goes to the model, so plain chat isn't any slower
+WORDS = re.compile(
+    r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
+    r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
+    r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timer|remind|reminder|alarm|"
+    r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
+# The model sometimes takes 'lock in' or 'going to sleep' for these, and they're the ones that get in the way
+SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
+        'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I)}
+# Names too vague to open or close anything by
+VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
+         'the window', 'program', 'this app', 'this game'}
+THIS = {'', 'it', 'this', 'that', 'window', 'this window', 'the window', 'the game', 'this game', 'this app',
+        'the app', 'everything'}
+FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Documents', 'pictures': 'Pictures',
+           'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
+# Steps of 10% feel like one press of the volume keys, only bigger
+STEP = 10
+NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
+           'ten': 10, 'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16,
+           'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
+           'sixty': 60, 'ninety': 90}
+UNITS = {'h': 3600, 'm': 60, 's': 1}
+LENGTH = re.compile(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
+CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
+                   r'\b(noon|midnight)\b')
+WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
+         "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
+         "reminders, take a screenshot, show the desktop, and lock the computer or put it to sleep. You only do "
+         "these when they ask, and a note tells you what you did.")
+
+
+def _words_to_digits(text: str) -> str:
+    def number(found: re.Match) -> str:
+        return str(sum(NUMBERS[word] for word in found.group(0).split()))
+    text = re.sub(rf"\b({'|'.join(NUMBERS)})( ({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
+    text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
+    return re.sub(r'\ban? (hour|minute|second)', r'1 \1', text)
+
+
+def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datetime:
+    if found.group(4):
+        hour, minute = (12 if found.group(4) == 'noon' else 0), 0
+    else:
+        hour, minute = int(found.group(1)) % 24, int(found.group(2) or 0)
+    half = (found.group(3) or '').replace('.', '').replace(' ', '')
+    if half == 'pm' and hour < 12:
+        hour += 12
+    elif half == 'am' and hour == 12:
+        hour = 0
+    morning = re.search(r'\bmorning\b', text)
+    # Without am or pm, 3 is most likely the afternoon and 9 whichever 9 comes next
+    guess = not half and hour < 12 and not found.group(4) and not morning
+    if guess and (hour < 7 or re.search(r'\b(tonight|evening|afternoon)\b', text)):
+        hour, guess = hour + 12, False
+    day = now.date()
+    days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
+    if days:
+        ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
+        day += datetime.timedelta(days=ahead)
+    due = datetime.datetime.combine(day, datetime.time(hour, minute))
+    while due <= now:
+        due += datetime.timedelta(hours=12 if guess else 24)
+    return due
+
+
+def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
+    text = _words_to_digits(when.lower())
+    seconds = sum(float(number) * UNITS[unit[0]] * (1.5 if half else 1)
+                  for number, unit, half in LENGTH.findall(text))
+    if seconds:
+        return now + datetime.timedelta(seconds=seconds)
+    found = CLOCK.search(text)
+    return _clock(found, text, now) if found else None
+
+
+def length_text(seconds: float) -> str:
+    seconds = round(seconds)
+    parts = [(seconds // 3600, 'hour'), (seconds % 3600 // 60, 'minute'), (seconds % 60, 'second')]
+    said = [f"{count} {unit}{'s' if count != 1 else ''}" for count, unit in parts if count]
+    return ' and '.join(said) or '0 seconds'
+
+
+def clock_text(due: datetime.datetime, now: datetime.datetime) -> str:
+    time = due.strftime('%I:%M %p').lstrip('0')
+    if due.date() == now.date():
+        return time
+    if due.date() == now.date() + datetime.timedelta(days=1):
+        return f'tomorrow at {time}'
+    return f"{due.strftime('%A')} at {time}"
+
+
+def _simple(text: str) -> str:
+    return re.sub(r'[^a-z0-9]', '', text.lower())
+
+
+# The closest name, by whole words first, then letters close enough for a misheard word
+def best_match(name: str, names: List[str]) -> Optional[str]:
+    wanted = _simple(name)
+    if len(wanted) < 3:
+        return None
+    words = re.findall(r'[a-z0-9]+', name.lower())
+    best, best_score = None, 0.0
+    for candidate in names:
+        simple = _simple(candidate)
+        if simple == wanted:
+            return candidate
+        own = re.findall(r'[a-z0-9]+', candidate.lower())
+        inside = any(own[i:i + len(words)] == words for i in range(len(own)))
+        # Shorter names win, Minecraft is more likely the launcher than Minecraft Dungeons II
+        score = 1 + len(words) / len(own) if inside else difflib.SequenceMatcher(None, wanted, simple).ratio()
+        if score > best_score:
+            best, best_score = candidate, score
+    return best if best_score >= 0.8 else None
+
+
+def _url(name: str) -> Optional[str]:
+    name = name.strip().lower().replace(' dot ', '.')
+    if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name):
+        return name if name.startswith('http') else f'https://{name}'
+    return None
+
+
+def _first_video(query: str) -> Optional[str]:
+    try:
+        page = httpx.get('https://www.youtube.com/results', params={'search_query': query}, timeout=5,
+                         headers={'Accept-Language': 'en'}).text
+    except httpx.HTTPError as e:
+        logger.error(f'Failed to search YouTube: {e}')
+        return None
+    found = re.search(r'"videoId":"([\w-]{11})"', page)
+    return f'https://www.youtube.com/watch?v={found.group(1)}' if found else None
+
+
+class Timer:
+    def __init__(self, what: str, due: datetime.datetime, reminder: bool, length: float):
+        self.what = what
+        self.due = due
+        self.reminder = reminder
+        self.length = length
+        self.thread: Optional[threading.Timer] = None
+
+    def done_text(self) -> str:
+        if self.reminder:
+            return f'Time to {self.what}, they asked you to remind them' if self.what else \
+                'The reminder they asked you for is due now'
+        name = f' for {self.what}' if self.what else ''
+        return f'The {length_text(self.length)} timer they asked you for{name} just went off'
+
+    def left_text(self, now: datetime.datetime) -> str:
+        if self.reminder:
+            return f"a reminder to {self.what or 'something'} {clock_text(self.due, now)}"
+        name = f' for {self.what}' if self.what else ''
+        return f'a timer{name} with {length_text((self.due - now).total_seconds())} left'
+
+
+class Actions:
+    def __init__(self, on_alarm: Callable[[str], None]):
+        self.on_alarm = on_alarm
+        self.control = self._initialize_control()
+        self.timers: List[Timer] = []
+        self._later: Optional[Callable[[], None]] = None
+        self._timers_lock = threading.Lock()
+
+    def _initialize_control(self) -> Any:
+        if sys.platform == 'win32':
+            from asuka.utils import windows_control as control
+        elif sys.platform == 'darwin':
+            from asuka.utils import macos_control as control
+        else:
+            from asuka.utils import linux_control as control
+        # The list of apps takes a few seconds, so it's read before anyone asks
+        threading.Thread(target=control.apps, daemon=True).start()
+        return control
+
+    def do(self, chat: Chat, text: str) -> str:
+        if not WORDS.search(text):
+            return ''
+        try:
+            command = json.loads(chat(COMMAND_PROMPT.replace('{text}', text.replace('"', "'")), COMMAND_SCHEMA, 80))
+        except json.JSONDecodeError as e:
+            logger.error(f'Failed to read the command in what they said: {e}')
+            return ''
+        action = command['action']
+        if action == 'none' or (action in SURE and not SURE[action].search(text)):
+            return ''
+        logger.info(f"Doing {action} {command['what']!r} {command['when']!r} {command['level']}")
+        return getattr(self, f'_{action}')(command['what'].strip(), command['when'], command['level'])
+
+    # Locking or sleeping in the middle of her reply would cut it off
+    def after_reply(self) -> None:
+        later, self._later = self._later, None
+        if later:
+            later()
+
+    def _media(self, action: str, done: str) -> str:
+        # With nothing playing, 'stop' was most likely meant for her, so it stays plain chat
+        return done if self.control.media(action) else ''
+
+    def _pause(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._media('pause', 'You paused what was playing for them')
+
+    def _play(self, what: str, when: str, level: Optional[int]) -> str:
+        if not what:
+            if self.control.media('play'):
+                return 'You started their music again'
+            return 'They asked you to start the music again, but there was nothing to play'
+        video = _first_video(what)
+        if not video:
+            return f"They asked you to play {what}, but you couldn't find it on YouTube"
+        self.control.media('pause')
+        webbrowser.open(video)
+        return f'You put on {what} on YouTube for them'
+
+    def _next(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._media('next', 'You skipped to the next song for them')
+
+    def _previous(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._media('previous', 'You went back to the previous song for them')
+
+    def _volume(self, level: Optional[int], step: int) -> str:
+        level = self.control.set_volume(level, step)
+        if level is None:
+            return "They asked you to change the volume, but you couldn't"
+        return f'You set the volume to {level}% for them'
+
+    def _volume_up(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._volume(None, STEP)
+
+    def _volume_down(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._volume(None, -STEP)
+
+    def _set_volume(self, what: str, when: str, level: Optional[int]) -> str:
+        if level is None:
+            return 'They asked you to set the volume, but you missed to what'
+        return self._volume(max(0, min(100, level)), 0)
+
+    def _mute(self, what: str, when: str, level: Optional[int]) -> str:
+        if not self.control.set_mute(True):
+            return "They asked you to mute the sound, but you couldn't"
+        return 'You muted the sound for them, so they only read you now'
+
+    def _unmute(self, what: str, when: str, level: Optional[int]) -> str:
+        if not self.control.set_mute(False):
+            return "They asked you to unmute the sound, but you couldn't"
+        return 'You turned the sound back on for them'
+
+    def _brightness(self, level: Optional[int], step: int) -> str:
+        level = self.control.set_brightness(level, step)
+        if level is None:
+            return "They asked you to change the screen brightness, but this screen doesn't let you"
+        return f'You set the screen brightness to {level}% for them'
+
+    def _brightness_up(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._brightness(None, STEP)
+
+    def _brightness_down(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._brightness(None, -STEP)
+
+    def _set_brightness(self, what: str, when: str, level: Optional[int]) -> str:
+        if level is None:
+            return 'They asked you to set the screen brightness, but you missed to what'
+        return self._brightness(max(0, min(100, level)), 0)
+
+    def _open(self, what: str, when: str, level: Optional[int]) -> str:
+        name = re.sub(r'^(the|my)\s+', '', what.lower()).removesuffix(' folder')
+        if name in VAGUE:
+            return ''
+        if name in FOLDERS:
+            folder = os.path.join(os.path.expanduser('~'), FOLDERS[name])
+            self.control.open_path(folder)
+            return f'You opened their {FOLDERS[name] or "home"} folder'
+        url = _url(what)
+        if url:
+            webbrowser.open(url)
+            return f'You opened {what} in their browser'
+        opened = self.control.open_app(what)
+        if opened:
+            return f'You opened {opened} for them'
+        # Like a search that goes straight to the first result, for sites like YouTube or Reddit
+        webbrowser.open(f'https://duckduckgo.com/?q={quote_plus("!ducky " + what)}')
+        return f"You opened the website for {what}, it isn't an app on their computer"
+
+    def _close(self, what: str, when: str, level: Optional[int]) -> str:
+        name = what.lower().removeprefix('the ')
+        closed = self.control.close_app(None if name in THIS else what)
+        if not closed:
+            return f"They asked you to close {what or 'the app in front'}, but you couldn't find it open"
+        return f'You closed {closed} for them'
+
+    def _search(self, what: str, when: str, level: Optional[int]) -> str:
+        webbrowser.open(f'https://www.google.com/search?q={quote_plus(what)}')
+        return f'You searched the web for {what} for them, the results are open in their browser'
+
+    def _search_youtube(self, what: str, when: str, level: Optional[int]) -> str:
+        webbrowser.open(f'https://www.youtube.com/results?search_query={quote_plus(what)}')
+        return f'You searched YouTube for {what} for them'
+
+    def _set_timer(self, what: str, when: str, reminder: bool) -> str:
+        now = datetime.datetime.now()
+        due = due_time(when, now)
+        if not due:
+            kind = 'reminder' if reminder else 'timer'
+            return f'They asked for a {kind}, but you missed when, ask them'
+        timer = Timer(what, due, reminder, (due - now).total_seconds())
+        timer.thread = threading.Timer(timer.length, self._ring, args=(timer,))
+        timer.thread.daemon = True
+        with self._timers_lock:
+            self.timers.append(timer)
+        timer.thread.start()
+        if reminder:
+            return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
+        name = f' for {what}' if what else ''
+        return f'You set a {length_text(timer.length)} timer{name}, it goes off at {clock_text(due, now)}'
+
+    def _ring(self, timer: Timer) -> None:
+        with self._timers_lock:
+            if timer not in self.timers:
+                return
+            self.timers.remove(timer)
+        logger.info(f'Alarm: {timer.done_text()}')
+        self.on_alarm(timer.done_text())
+
+    def _timer(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._set_timer(what, when, False)
+
+    def _reminder(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._set_timer(what, when, True)
+
+    def _cancel_timer(self, what: str, when: str, level: Optional[int]) -> str:
+        with self._timers_lock:
+            named = [timer for timer in self.timers if what and timer.what and best_match(what, [timer.what])]
+            cancelled = named or list(self.timers)
+            for timer in cancelled:
+                timer.thread.cancel()
+                self.timers.remove(timer)
+        if not cancelled:
+            return 'They asked you to cancel a timer, but none was set'
+        return f"You cancelled {len(cancelled)} timer{'s' if len(cancelled) > 1 else ''} and reminders for them"
+
+    def _timers(self, what: str, when: str, level: Optional[int]) -> str:
+        now = datetime.datetime.now()
+        with self._timers_lock:
+            left = [timer.left_text(now) for timer in sorted(self.timers, key=lambda timer: timer.due)]
+        if not left:
+            return 'They have no timers or reminders set'
+        return f"They have {', '.join(left)}"
+
+    def _lock(self, what: str, when: str, level: Optional[int]) -> str:
+        self._later = self.control.lock
+        return 'You are locking their computer once you finish talking'
+
+    def _sleep(self, what: str, when: str, level: Optional[int]) -> str:
+        self._later = self.control.sleep
+        return 'You are putting their computer to sleep once you finish talking, so say goodnight'
+
+    def _screenshot(self, what: str, when: str, level: Optional[int]) -> str:
+        folder = os.path.join(os.path.expanduser('~'), 'Pictures', 'Screenshots')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
+        try:
+            with mss.MSS() as grab:
+                grab.shot(mon=1, output=path)
+        except mss.exception.ScreenShotError as e:
+            logger.error(f'Failed to take a screenshot: {e}')
+            return "They asked you for a screenshot, but you couldn't take one"
+        return 'You took a screenshot for them, it is in Pictures, Screenshots'
+
+    def _show_desktop(self, what: str, when: str, level: Optional[int]) -> str:
+        if not self.control.show_desktop():
+            return "They asked you to show the desktop, but you couldn't"
+        return 'You minimized everything to show their desktop'
+
+    def close(self) -> None:
+        with self._timers_lock:
+            for timer in self.timers:
+                timer.thread.cancel()
