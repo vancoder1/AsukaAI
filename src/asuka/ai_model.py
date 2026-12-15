@@ -10,6 +10,7 @@ import ollama
 from asuka import ROOT
 from asuka import console
 from asuka import memory
+from asuka.actions import ABOUT, Actions
 from asuka.senses import Senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
@@ -127,7 +128,8 @@ class AIModel:
                  facts_token_limit: int = FACTS_TOKEN_LIMIT,
                  diary_token_limit: int = DIARY_TOKEN_LIMIT,
                  context_length: int = CONTEXT_LENGTH,
-                 senses: Optional[Senses] = None):
+                 senses: Optional[Senses] = None,
+                 actions: Optional[Actions] = None):
         self.model_name = model_name
         self.system_prompt = system_prompt
         self.session_id = session_id
@@ -137,6 +139,7 @@ class AIModel:
         self.diary_token_limit = diary_token_limit
         self.context_length = context_length
         self.senses = senses
+        self.actions = actions
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
         self.can_see = self._initialize_sight()
@@ -147,6 +150,8 @@ class AIModel:
         self._carried = ''
         self._asked_at: Optional[str] = None
         self._sensed: Dict[str, str] = {}
+        self._alarms: List[str] = []
+        self._alarms_lock = threading.Lock()
         self._picture_room = 0
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
@@ -179,6 +184,8 @@ class AIModel:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
         today = datetime.date.today()
         surroundings = self.senses.about(today) if self.senses else ''
+        if self.actions:
+            surroundings += f'\n\n{ABOUT}'
         with self._lock:
             system = memory.system_prompt(self.system_prompt, self.history, today, surroundings)
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
@@ -386,6 +393,7 @@ class AIModel:
             self._waiting = None
         else:
             self.heard()
+        self._sensed.update(self._act(input_text))
         response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed, shot), stream=True)
         try:
             for part in response:
@@ -396,6 +404,37 @@ class AIModel:
         finally:
             # Closing the request is what makes Ollama stop generating
             response.close()
+
+    def _command_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
+        # The same num_ctx as her replies, another one would make Ollama load the model again
+        response = self.client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
+                                    think=False, keep_alive=KEEP_ALIVE, format=schema,
+                                    options={'num_ctx': self.context_length, 'temperature': 0,
+                                             'num_predict': num_predict})
+        return response.message.content
+
+    def _act(self, input_text: str) -> Dict[str, str]:
+        found = {}
+        # Only taken off the list once she said it, in remember()
+        with self._alarms_lock:
+            if self._alarms:
+                found['alarm'] = '. '.join(self._alarms)
+        if not self.actions or not input_text.strip():
+            return found
+        try:
+            did = self.actions.do(self._command_chat, input_text)
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+            logger.error(f'Failed to check what they asked for: {e}')
+            return found
+        if did:
+            logger.info(f'Did: {did}')
+            found['did'] = did
+        return found
+
+    # Said with her next reply, it went off while nobody was talking
+    def alarm(self, text: str) -> None:
+        with self._alarms_lock:
+            self._alarms.append(f'{text}, tell them')
 
     def _notice(self, input_text: str) -> Tuple[Dict[str, str], Optional[bytes]]:
         if not self.senses:
@@ -418,6 +457,9 @@ class AIModel:
             self._carried = input_text
             return
         self._carried = ''
+        if 'alarm' in self._sensed:
+            with self._alarms_lock:
+                self._alarms = [text for text in self._alarms if text not in self._sensed['alarm']]
         now = datetime.datetime.now().isoformat(timespec='seconds')
         asked = {'role': 'user', 'content': input_text, 'time': self._asked_at or now}
         if self._sensed:

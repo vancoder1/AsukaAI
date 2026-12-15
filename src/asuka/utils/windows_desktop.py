@@ -119,7 +119,7 @@ def _description(exe: str) -> Optional[str]:
     return ctypes.wstring_at(text).strip() if text else None
 
 
-def _app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
+def app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
     try:
@@ -148,7 +148,7 @@ def front_app() -> Optional[Tuple[str, str, bool]]:
     user32.GetWindowTextW(window, buffer, len(buffer))
     if not buffer.value:
         return None
-    app = _app_name(window, buffer.value)
+    app = app_name(window, buffer.value)
     return (app[0], buffer.value, app[1]) if app else None
 
 

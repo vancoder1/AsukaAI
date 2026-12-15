@@ -50,6 +50,7 @@ The installer sets up everything else, downloads her models and asks whether to 
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
 - **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits. Ask her to look and she sees your screen.
+- **Does things when asked**: "Pause the music", "open Discord", "set a timer for ten minutes", "remind me to call mom at 6". Music, volume, brightness, apps, websites, searches, timers and reminders, see [What she can do](#what-she-can-do).
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
@@ -313,6 +314,25 @@ How much she can see depends on the system:
 - **Linux**: The app in front needs X11 and `xprop`, Wayland doesn't let apps see other windows. The breaks need `xprintidle` or GNOME, the music needs `playerctl`. The screen works on X11 only. Without them she just doesn't know those.
 
 `senses.desktop = false` turns off everything but the weather and holidays.
+
+### What she can do
+
+Ask her the way you'd ask a friend sitting at your computer, and she does it and answers in her own words:
+
+- **Music and videos**: "Pause", "skip this song", "go back", "play it again". "Play Blinding Lights" puts on the first YouTube video for it.
+- **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
+- **Apps, games and websites**: "Open Spotify", "start Elden Ring", "open my downloads", "go to reddit", "close Chrome". Closing is the same as clicking the X, so an app with unsaved work still asks.
+- **Searching**: "Google how to boil an egg", "search YouTube for lofi".
+- **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept only while she runs.
+- **The computer**: "Take a screenshot" (saved in Pictures, Screenshots), "show the desktop", "lock my computer", "put the PC to sleep". Locking and sleeping wait until she's done talking.
+
+Only messages with words like these are checked for a command, with a quick extra question to the model, so normal talk isn't any slower. She can't shut down or restart the computer, a misheard word would cost too much.
+
+How much she can do depends on the system:
+
+- **Windows**: Everything.
+- **macOS**: Brightness isn't there. The music works with Spotify and Music, the first time macOS asks you to allow it.
+- **Linux**: The music needs `playerctl`, the volume `pactl`, the brightness `brightnessctl`, closing apps and showing the desktop `wmctrl` on X11.
 
 ## 🧠 Memory
 
