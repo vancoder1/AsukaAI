@@ -292,7 +292,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--hidden', action='store_true', help='Start with the window hidden in the tray, Windows only')
     parser.add_argument('--verbose', action='store_true', help='Show the full log in the window too')
     parser.add_argument('--devices', action='store_true', help='List microphones and speakers and exit')
-    parser.add_argument('--setup', action='store_true', help='Pick her microphone, speakers, voice and model')
+    parser.add_argument('--setup', action='store_true', help='Pick her microphone, speakers, voice and model, with --text in the terminal')
     parser.add_argument('--download', action='store_true', help='Download everything she needs and exit')
     parser.add_argument('--check', action='store_true', help='Say back what she hears, to check the mic and speakers')
     return parser.parse_args()
@@ -308,14 +308,26 @@ def _show_devices() -> None:
     devices.show()
 
 
-def _run_setup() -> bool:
+def _run_setup(text_mode: bool) -> bool:
     try:
         from asuka import setup
     except OSError as e:
         logger.error(f'Failed to load the list of devices: {e}')
         console.failed(console.Failure('Failed to load the list of devices', PORTAUDIO_HINT), LOG_FILE)
         return False
-    return setup.run()
+    if text_mode or not _open_settings():
+        return setup.run()
+    return True
+
+
+def _open_settings() -> bool:
+    try:
+        from asuka import settings_window
+    # Linux keeps tkinter in a package of its own
+    except ImportError as e:
+        logger.info(f"Couldn't load the settings window: {e}")
+        return False
+    return settings_window.open_window()
 
 
 def _start_tray(hidden: bool) -> Any:
@@ -344,7 +356,7 @@ def main() -> None:
         _show_devices()
         return
     if args.setup:
-        sys.exit(0 if _run_setup() else 1)
+        sys.exit(0 if _run_setup(args.text) else 1)
     if args.download:
         from asuka import models
         try:

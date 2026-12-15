@@ -1,5 +1,5 @@
 import json
-from typing import Any, Callable, Dict, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 import httpx
 import ollama
@@ -52,7 +52,7 @@ def _voice(answer: str) -> str:
     return answer
 
 
-def _city(answer: str) -> str:
+def check_city(answer: str) -> str:
     if answer.lower() == 'none':
         return 'none'
     if answer.lower() == 'auto':
@@ -68,15 +68,17 @@ def _city(answer: str) -> str:
     return answer
 
 
-def _installed_models() -> str:
+def installed_models() -> Optional[List[str]]:
     try:
-        return ', '.join(model.model for model in ollama.Client().list().models) or 'none yet'
+        return [model.model for model in ollama.Client().list().models]
     except (ConnectionError, httpx.HTTPError) as e:
         logger.error(f'Failed to list Ollama models: {e}')
-        return 'Ollama is not running'
+        return None
 
 
 def _show_choices() -> None:
+    installed = installed_models()
+    models = 'Ollama is not running' if installed is None else ', '.join(installed) or 'none yet'
     console.window.print(devices.table('Microphones', 'input'))
     console.window.print()
     console.window.print(devices.table('Speakers', 'output'))
@@ -84,7 +86,7 @@ def _show_choices() -> None:
     console.window.print(Text.assemble(('Voices  ', 'bold'), ', '.join(pocket.VOICES),
                                        (f"\n        {', '.join(pocket.VOICES_WITH_MOODS)} has her moods, "
                                         'the others always sound calm', 'dim')))
-    console.window.print(Text.assemble(('Models  ', 'bold'), _installed_models(),
+    console.window.print(Text.assemble(('Models  ', 'bold'), models,
                                        ('\n        or any other from ollama.com/library, it gets pulled on start',
                                         'dim')))
     console.window.print(Text.assemble(('City    ', 'bold'), 'like Springfield, Illinois, for the weather and holidays, '
@@ -99,7 +101,7 @@ def _changes() -> Dict[str, Any]:
         'tts.speakers': _ask('Speakers', config.get('tts.speakers'), _device('output')),
         'tts.voice': _ask('Voice', config.get('tts.voice'), _voice),
         'llama.model': _ask('Model', config.get('llama.model'), str),
-        'senses.city': _ask('City for the weather', config.get('senses.city'), _city, 'auto'),
+        'senses.city': _ask('City for the weather', config.get('senses.city'), check_city, 'auto'),
     }
     return {key: value for key, value in answers.items() if value != config.get(key)}
 
