@@ -58,6 +58,12 @@ def _mood_words(text: str) -> List[Tuple[int, int, str]]:
     return found
 
 
+# Like "Soft." on its own, cut off from the sentence it starts
+def is_mood_word(text: str) -> bool:
+    found = WORD.fullmatch(TAG.sub('', text).strip())
+    return bool(found) and found.group(2).lower() in MOODS and not found.group(7)
+
+
 def strip(text: str) -> str:
     text = TAG.sub('', text)
     for start, end, _ in reversed(_mood_words(text)):
@@ -89,10 +95,14 @@ class TagFilter:
 
     # Shown only once it's sure, or a mood word would flash up and then go away
     def _undecided_from(self, text: str) -> int:
-        start = list(STARTS.finditer(text))[-1].end()
-        rest = OPEN_WORD.fullmatch(text, start)
-        if rest and any(mood.startswith(rest.group(2).lower()) for mood in MOODS):
-            return start
+        starts = [start.end() for start in STARTS.finditer(text)]
+        for i, start in enumerate(starts):
+            rest = OPEN_WORD.fullmatch(text, start)
+            if rest and any(mood.startswith(rest.group(2).lower()) for mood in MOODS):
+                # "Soft. " waits for the word after it, even when that one is still open too, like So
+                while i and is_mood_word(text[starts[i - 1]:starts[i]]):
+                    i -= 1
+                return starts[i]
         return len(text)
 
     def _show(self, text: str) -> str:
