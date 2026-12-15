@@ -25,7 +25,6 @@ THEME = Theme({
     'warn': 'yellow',
     'err': 'bold red',
 })
-ONLINE_HINT = "Check that you're online, it only has to download once"
 METER = '▁▂▃▄▅▆▇█'
 # The meter goes from silence at -60 dB to full at -10 dB
 METER_FLOOR = -60

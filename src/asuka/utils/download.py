@@ -4,6 +4,7 @@ import urllib.request
 
 from asuka import console
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -31,6 +32,6 @@ def fetch(url: str, path: str, name: str) -> None:
                 raise urllib.error.ContentTooShortError(f'{response.length} bytes were missing', None)
     except OSError as e:
         logger.error(f'Failed to download {name}: {e}')
-        raise console.Failure(f'Failed to download {name}', console.ONLINE_HINT)
+        raise console.Failure(f'Failed to download {name}', offline.hint())
     os.replace(f'{path}.part', path)
     logger.info(f'Downloaded {name}')

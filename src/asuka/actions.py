@@ -14,6 +14,7 @@ import mss
 
 from asuka.memory import Chat
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -104,6 +105,9 @@ ABOUT = ("When they ask, you can also do things on their computer: play, pause a
          "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
          "reminders, take a screenshot, show the desktop, and lock the computer or put it to sleep. You only do "
          "these when they ask, and a note tells you what you did.")
+ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites, search the web, set', 'apps and games, set') +
+                 " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
+                 "they want that, tell them you're offline instead of making it up.")
 
 
 def _words_to_digits(text: str) -> str:
@@ -210,6 +214,10 @@ def _first_video(query: str) -> Optional[str]:
     return f'https://www.youtube.com/watch?v={found.group(1)}' if found else None
 
 
+def about() -> str:
+    return ABOUT_OFFLINE if offline.active else ABOUT
+
+
 class Timer:
     def __init__(self, what: str, due: datetime.datetime, reminder: bool, length: float):
         self.what = what
@@ -270,6 +278,9 @@ class Actions:
         if later:
             later()
 
+    def _cant(self, asked: str) -> str:
+        return f"They asked you to {asked}, but you couldn't because you're kept offline"
+
     def _media(self, action: str, done: str) -> str:
         # With nothing playing, 'stop' was most likely meant for her, so it stays plain chat
         return done if self.control.media(action) else ''
@@ -284,6 +295,8 @@ class Actions:
             if self.control.media('play'):
                 return 'You started their music again'
             return 'They asked you to start the music again, but there was nothing to play'
+        if offline.active:
+            return self._cant(f'play {what} from YouTube')
         video = _first_video(what)
         if not video:
             return f"They asked you to play {what}, but you couldn't find it on YouTube"
@@ -351,12 +364,14 @@ class Actions:
                 return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)
-        if url:
+        if url and not offline.active:
             webbrowser.open(url)
             return f'You opened {what} in their browser'
         opened = self.control.open_app(what)
         if opened:
             return f'You opened {opened} for them'
+        if offline.active:
+            return self._cant(f"open {what}, which isn't an app on their computer")
         # Like a search that goes straight to the first result, for sites like YouTube or Reddit
         webbrowser.open(f'https://duckduckgo.com/?q={quote_plus("!ducky " + what)}')
         return f"You opened the website for {what}, it isn't an app on their computer"
@@ -369,10 +384,14 @@ class Actions:
         return f'You closed {closed} for them'
 
     def _search(self, what: str, when: str, level: Optional[int]) -> str:
+        if offline.active:
+            return self._cant(f'search the web for {what}')
         webbrowser.open(f'https://www.google.com/search?q={quote_plus(what)}')
         return f'You searched the web for {what} for them, the results are open in their browser'
 
     def _search_youtube(self, what: str, when: str, level: Optional[int]) -> str:
+        if offline.active:
+            return self._cant(f'search YouTube for {what}')
         webbrowser.open(f'https://www.youtube.com/results?search_query={quote_plus(what)}')
         return f'You searched YouTube for {what} for them'
 

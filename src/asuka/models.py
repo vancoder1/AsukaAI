@@ -8,6 +8,7 @@ from asuka.audio import pocket, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import download
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 from asuka.utils import ollama_service
 
 logger = lc.configure_logger(__name__)
@@ -25,7 +26,7 @@ def _stt_model() -> None:
     # ValueError is a model name it doesn't know, OSError a download that didn't go through
     except (MoonshineError, ValueError, OSError) as e:
         logger.error(f'Failed to download STT model {STT_MODEL}: {e}')
-        raise console.Failure(f'Failed to download STT model {STT_MODEL}')
+        raise console.Failure(f'Failed to download STT model {STT_MODEL}', offline.hint())
 
 
 def _downloads() -> List[Tuple[str, str, Callable[[], None]]]:

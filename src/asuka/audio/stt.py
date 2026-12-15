@@ -13,6 +13,7 @@ from asuka import console
 from asuka.audio import devices, echo_canceller, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -127,7 +128,7 @@ class STT(TranscriptEventListener):
                                               on_progress=lambda done, _: update(done, 1))
         except OSError as e:
             logger.error(f'Failed to download STT model {self.model}: {e}')
-            raise console.Failure(f'Failed to download STT model {self.model}', console.ONLINE_HINT)
+            raise console.Failure(f'Failed to download STT model {self.model}', offline.hint())
         # ValueError is a model name it doesn't know
         except (MoonshineError, ValueError) as e:
             logger.error(f'Failed to load STT model {self.model}: {e}')

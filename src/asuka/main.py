@@ -17,6 +17,7 @@ from asuka import mood_tags
 from asuka import senses
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -26,6 +27,7 @@ PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libpo
                   'Text mode with --mute works without it')
 MUTE_HOTKEY = config.get('stt.mute_hotkey')
 SHOW_PET = config.get('pet.show')
+OFFLINE = config.get('network.offline')
 
 
 # Says back what she heard, so Ollama and her memory stay out of --check
@@ -64,6 +66,8 @@ class ConversationManager:
         if not ((text_mode and mute) or check):
             threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
+        if not (text_mode and mute):
+            self._stop_telemetry()
         self.stt = None if text_mode else self._initialize_stt()
         self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
@@ -76,6 +80,10 @@ class ConversationManager:
             raise console.Failure(f"Failed to start, Asuka is already running with session '{self.session_id}'",
                                   'Close her other window first')
         return session_lock
+
+    def _stop_telemetry(self) -> None:
+        from asuka.audio import telemetry
+        telemetry.turn_off()
 
     # The audio modules are imported here, so text mode with --mute works without PortAudio
     def _initialize_tts(self) -> Any:
@@ -345,7 +353,8 @@ def _start_pet() -> Any:
 
 
 def _print_header(session_id: str) -> None:
-    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'))
+    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'),
+                           (' · offline' if OFFLINE else '', 'dim'))
     console.window.print(header)
 
 
@@ -365,6 +374,8 @@ def main() -> None:
             logger.info('Exiting the program...')
             done = False
         sys.exit(0 if done else 1)
+    if OFFLINE:
+        offline.block()
     if sys.platform == 'win32':
         from asuka.utils import power
         power.stop_throttling()

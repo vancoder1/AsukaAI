@@ -90,6 +90,10 @@ city = ""
 # Lets her see the app in front, what's playing, your breaks and your screen when you ask
 desktop = true
 
+[network]
+# Keeps her off the internet, without weather, websites, web searches and downloads
+offline = false
+
 [pet]
 # Shows her on the desktop while she runs, Windows only for now
 show = true

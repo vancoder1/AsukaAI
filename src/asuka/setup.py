@@ -64,6 +64,7 @@ def check_city(answer: str) -> str:
         raise ValueError("Couldn't look it up, check that you're online")
     if not place:
         raise ValueError(f"There's no city {answer}, try its English name, or add the state or country after a comma")
+    weather.remember(answer, place)
     console.window.print(f'Found {weather.place_name(place)}', style='ok', markup=False)
     return answer
 

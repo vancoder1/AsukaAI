@@ -12,6 +12,7 @@ import psutil
 from asuka import console
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import offline
 from asuka.utils import screen
 from asuka.utils import weather
 
@@ -114,6 +115,9 @@ class Senses:
                 return
 
     def _check_weather(self) -> bool:
+        if offline.active:
+            self._remember_place()
+            return True
         try:
             if not self.place:
                 self.place = self._find_place()
@@ -129,9 +133,18 @@ class Senses:
             self._weather_error = str(e)
             return False
 
+    def _remember_place(self) -> None:
+        if self.place:
+            return
+        self.place = weather.remembered(self.city)
+        if self.place:
+            self.holidays = _holidays_for(self.place)
+            logger.info(f'Kept offline, so only the holidays for {weather.place_name(self.place)}')
+
     def _find_place(self) -> Optional[Dict[str, Any]]:
         if self.city not in ('', 'auto'):
-            place = weather.find_city(self.city)
+            # Looked up once, not on every start
+            place = weather.remembered(self.city) or weather.find_city(self.city)
             if not place:
                 logger.error(f"Failed to find the city {self.city}, write senses.city like Springfield, Illinois")
                 # It won't be found next time either
@@ -145,6 +158,7 @@ class Senses:
             if not console.verbose:
                 console.window.print(f'Weather for {weather.place_name(place)}, --setup to change the city',
                                      style='dim', markup=False)
+        weather.remember(self.city, place)
         self.holidays = _holidays_for(place)
         return place
 

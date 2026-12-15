@@ -1,10 +1,18 @@
+import json
+import os
 from typing import Any, Dict, Optional
 
 import httpx
 
+from asuka import ROOT
+from asuka.utils import logging_config as lc
+
+logger = lc.configure_logger(__name__)
+
 GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 LOCATION_URL = 'https://ipwho.is/'
 FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
+PLACE_FILE = os.path.join(ROOT, 'data', 'place.json')
 # The countries that still go by Fahrenheit
 FAHRENHEIT = {'US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
 # WMO weather codes, from the Open-Meteo docs
@@ -45,14 +53,39 @@ def find_me() -> Dict[str, Any]:
             'longitude': found['longitude']}
 
 
+# For the holidays while she's kept offline, and so a city gets looked up only once
+def remember(city: str, place: Dict[str, Any]) -> None:
+    rounded = {**place, 'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1)}
+    try:
+        os.makedirs(os.path.dirname(PLACE_FILE), exist_ok=True)
+        with open(f'{PLACE_FILE}.tmp', 'w', encoding='utf-8') as file:
+            json.dump({'city': city, 'place': rounded}, file)
+        os.replace(f'{PLACE_FILE}.tmp', PLACE_FILE)
+    except OSError as e:
+        logger.error(f'Failed to save data/place.json: {e}')
+
+
+def remembered(city: str) -> Optional[Dict[str, Any]]:
+    if not os.path.exists(PLACE_FILE):
+        return None
+    try:
+        with open(PLACE_FILE, encoding='utf-8') as file:
+            found = json.load(file)
+        return found['place'] if found['city'] == city else None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        logger.error(f'Failed to read data/place.json: {e}')
+        return None
+
+
 def place_name(place: Dict[str, Any]) -> str:
     return ', '.join(dict.fromkeys(place[key] for key in ('name', 'admin1', 'country') if place.get(key)))
 
 
+# Rounded to about 10 km, so it says less about where you live
 def now(place: Dict[str, Any]) -> str:
     fahrenheit = place['country_code'] in FAHRENHEIT
     response = httpx.get(FORECAST_URL, timeout=10, params={
-        'latitude': place['latitude'], 'longitude': place['longitude'], 'current': 'temperature_2m,weather_code',
+        'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1), 'current': 'temperature_2m,weather_code',
         'temperature_unit': 'fahrenheit' if fahrenheit else 'celsius'})
     response.raise_for_status()
     current = response.json()['current']
