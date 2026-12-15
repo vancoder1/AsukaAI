@@ -65,12 +65,12 @@ def _folder(path: str) -> str:
 
 
 def _steam_games(steam_dir: str) -> Dict[str, Optional[str]]:
-    with open(os.path.join(steam_dir, 'steamapps', 'libraryfolders.vdf'), encoding='utf-8') as f:
+    with open(os.path.join(steam_dir, 'steamapps', 'libraryfolders.vdf'), encoding='utf-8', errors='replace') as f:
         libraries = [value.replace('\\\\', '\\') for key, value in PAIR.findall(f.read()) if key == 'path']
     games = {}
     for library in libraries:
         for path in glob.glob(os.path.join(library, 'steamapps', 'appmanifest_*.acf')):
-            with open(path, encoding='utf-8') as f:
+            with open(path, encoding='utf-8', errors='replace') as f:
                 # Reversed so the top level name wins over any further down
                 manifest = dict(reversed(PAIR.findall(f.read())))
             if 'name' in manifest and 'installdir' in manifest:

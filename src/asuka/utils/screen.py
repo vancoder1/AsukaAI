@@ -12,8 +12,8 @@ logger = lc.configure_logger(__name__)
 # Kept narrow, so 'did you see that movie' or 'I broke my screen' don't count
 LOOK = re.compile(r"\b(look at|see|check|read|on) (my|the|this|your) screen\b(?! time)|\bon screen\b(?! time)|"
                   r"\blook(ing)? at (this|these|my)\b|\bwhat am i looking at\b|\brate my (desktop|wallpaper)\b|"
-                  r"\bwhat am i (doing|playing|watching)( right now| now)?\W*$|\bwhat game am i playing\b|"
-                  r"\bwhat (do|can) you see\W*$|\b(tell|guess|know) what i'?m (doing|playing|watching)\b|"
+                  r"\bwhat (am i|game am i) (doing|playing|watching)( right now| now)?\W*$|\bwhat (do|can) you see\W*$|"
+                  r"\byou (tell|guess|know|see) what i'?m (doing|playing|watching)( right now| now)?\W*$|"
                   r"\b(see|read|rate|check out|check) (this|these)( for me| out)?\W*$|"
                   r"\bwhat do you think (of|about) (this|these)\b|^what('s| is) this( \w+)?\W*$|"
                   r"\b(at|on|of|about|out) this (website|site|page|picture|photo|video|post|error|meme|image)\b", re.I)
