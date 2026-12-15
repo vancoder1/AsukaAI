@@ -46,6 +46,8 @@ class SettingsWindow:
                                      'For the weather and holidays, like Springfield, Illinois', True)
         self.desktop = self._add_tick('Let her see which app is open, what is playing and the screen when asked',
                                       config.get('senses.desktop'))
+        self.offline = self._add_tick('Keep her fully offline, without weather, websites and web searches',
+                                      config.get('network.offline'))
         self.pet = self._add_tick('Show her on the desktop', config.get('pet.show'), sys.platform == 'win32')
         self.status = ttk.Label(self.form, text='She uses these from her next start', foreground=QUIET, wraplength='340p')
         self.status.grid(columnspan=2, sticky='w', pady=(PAD, 0))
@@ -132,6 +134,7 @@ class SettingsWindow:
             'llama.model': self.model.get().strip() or config.get('llama.model'),
             'senses.city': CITIES.get(city, city),
             'senses.desktop': self.desktop.get(),
+            'network.offline': self.offline.get(),
             'pet.show': self.pet.get(),
         }
         return {key: value for key, value in answers.items() if value != config.get(key)}
