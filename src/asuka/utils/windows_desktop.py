@@ -1,8 +1,11 @@
 import asyncio
 import ctypes
+import glob
 import os
+import re
+import winreg
 from ctypes import wintypes
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import psutil
 from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MediaManager
@@ -16,6 +19,9 @@ logger = lc.configure_logger(__name__)
 GA_ROOTOWNER = 3
 # The desktop and the taskbar
 SHELL_WINDOWS = {'Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'}
+# Lines like "name"  "Ready or Not" in Steam's own files
+PAIR = re.compile(r'"(\w+)"\s+"([^"]*)"')
+GAME_FOLDER = re.compile(r'^(.*\\steamapps\\common\\[^\\]+)')
 
 
 class LastInputInfo(ctypes.Structure):
@@ -39,6 +45,54 @@ version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POI
 # In Windows Terminal the console window is a hidden one owned by the terminal's window
 OWN_WINDOW = user32.GetAncestor(kernel32.GetConsoleWindow(), GA_ROOTOWNER)
 _media_failed = False
+
+
+def _steam_dir() -> Optional[str]:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as key:
+            return winreg.QueryValueEx(key, 'SteamPath')[0]
+    except OSError:
+        return None
+
+
+STEAM = _steam_dir()
+# Game folder to game name, None for folders that aren't one
+_games: Dict[str, Optional[str]] = {}
+
+
+def _folder(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path))
+
+
+def _steam_games(steam_dir: str) -> Dict[str, Optional[str]]:
+    with open(os.path.join(steam_dir, 'steamapps', 'libraryfolders.vdf'), encoding='utf-8', errors='replace') as f:
+        libraries = [value.replace('\\\\', '\\') for key, value in PAIR.findall(f.read()) if key == 'path']
+    games = {}
+    for library in libraries:
+        for path in glob.glob(os.path.join(library, 'steamapps', 'appmanifest_*.acf')):
+            with open(path, encoding='utf-8', errors='replace') as f:
+                # Reversed so the top level name wins over any further down
+                manifest = dict(reversed(PAIR.findall(f.read())))
+            if 'name' in manifest and 'installdir' in manifest:
+                games[_folder(os.path.join(library, 'steamapps', 'common', manifest['installdir']))] = manifest['name']
+    return games
+
+
+# Games show up as their engine, like ReadyOrNot-Win64-Shipping, so Steam names them
+def _steam_game(exe: str) -> Optional[str]:
+    global _games
+    found = GAME_FOLDER.match(_folder(exe))
+    if not STEAM or not found:
+        return None
+    folder = found.group(1)
+    # A folder not seen before is most likely a game installed since the last read
+    if folder not in _games:
+        try:
+            _games = _steam_games(STEAM)
+        except OSError as e:
+            logger.error(f'Failed to read the Steam games: {e}')
+        _games.setdefault(folder, None)
+    return _games[folder]
 
 
 def _query(data: ctypes.Array, path: str) -> Optional[ctypes.c_void_p]:
@@ -65,7 +119,7 @@ def _description(exe: str) -> Optional[str]:
     return ctypes.wstring_at(text).strip() if text else None
 
 
-def _app_name(window: int, title: str) -> Optional[str]:
+def _app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
     try:
@@ -73,14 +127,17 @@ def _app_name(window: int, title: str) -> Optional[str]:
     # Apps run as admin don't let others look inside
     except psutil.Error:
         return None
+    game = _steam_game(exe)
+    if game:
+        return game, True
     name = os.path.basename(exe)
     # Store apps like Settings all run inside this one, their title is the name
     if name.lower() == 'applicationframehost.exe':
-        return title
-    return _description(exe) or os.path.splitext(name)[0]
+        return title, False
+    return _description(exe) or os.path.splitext(name)[0], False
 
 
-def front_app() -> Optional[Tuple[str, str]]:
+def front_app() -> Optional[Tuple[str, str, bool]]:
     window = user32.GetForegroundWindow()
     if not window or window == OWN_WINDOW:
         return None
@@ -91,8 +148,8 @@ def front_app() -> Optional[Tuple[str, str]]:
     user32.GetWindowTextW(window, buffer, len(buffer))
     if not buffer.value:
         return None
-    name = _app_name(window, buffer.value)
-    return (name, buffer.value) if name else None
+    app = _app_name(window, buffer.value)
+    return (app[0], buffer.value, app[1]) if app else None
 
 
 def idle_seconds() -> Optional[float]:

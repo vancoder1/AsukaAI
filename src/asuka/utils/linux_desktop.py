@@ -43,7 +43,7 @@ OWN_WINDOW = hex(int(os.environ['WINDOWID'])) if os.environ.get('WINDOWID', '').
     _front_window() if X11 else None)
 
 
-def front_app() -> Optional[Tuple[str, str]]:
+def front_app() -> Optional[Tuple[str, str, bool]]:
     window = _front_window() if X11 else None
     if not window or window == OWN_WINDOW:
         return None
@@ -51,7 +51,7 @@ def front_app() -> Optional[Tuple[str, str]]:
     # Like WM_CLASS(STRING) = "navigator", "firefox", the second one is the app
     name = re.search(r'WM_CLASS\(\w+\) = ".*", "(.*)"', text)
     title = re.search(r'_NET_WM_NAME\(\w+\) = "(.*)"', text)
-    return (name.group(1), title.group(1) if title else '') if name else None
+    return (name.group(1), title.group(1) if title else '', False) if name else None
 
 
 def idle_seconds() -> Optional[float]:
