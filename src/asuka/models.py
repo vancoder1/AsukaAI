@@ -43,7 +43,7 @@ def _downloads() -> List[Tuple[str, str, Callable[[], None]]]:
 def download_all() -> bool:
     downloads = _downloads()
     # Without Ollama the speech models can still be got now, the language model on the first start
-    if ollama_service.is_local() and not ollama_service.is_installed() and not ollama_service.answers():
+    if ollama_service.is_missing():
         logger.warning(f"Ollama isn't installed, so {ai_model.LLAMA_MODEL} gets downloaded on the first start "
                        f'after you install it from https://ollama.com/download')
         downloads = downloads[1:]
