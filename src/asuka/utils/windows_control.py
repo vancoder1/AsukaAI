@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import subprocess
+import time
 from ctypes import wintypes
 from typing import Dict, List, Optional
 
@@ -24,12 +25,18 @@ VK_LWIN = 0x5B
 VK_D = 0x44
 KEYEVENTF_KEYUP = 0x0002
 CREATE_NO_WINDOW = 0x08000000
-APPS_SCRIPT = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress'
-BRIGHTNESS_SCRIPT = ('$now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness; '
+# The @() keeps it a list when there's only one app
+APPS_SCRIPT = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-StartApps)'
+# Fails with no output on screens Windows can't dim, like most desktop monitors
+BRIGHTNESS_SCRIPT = ('$ErrorActionPreference = "Stop"; '
+                     '$screen = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods; '
+                     'if (-not $screen) {{ exit 1 }}; '
+                     '$now = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness; '
                      '$new = [Math]::Max(0, [Math]::Min(100, {level})); '
-                     'Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | '
-                     'Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout = 0; Brightness = $new}} '
-                     '| Out-Null; $new')
+                     '$screen | Invoke-CimMethod -MethodName WmiSetBrightness '
+                     '-Arguments @{{Timeout = 0; Brightness = $new}} | Out-Null; $new')
+# Seconds before a name that isn't in the list reads it again, websites miss it every time
+APPS_GAP = 5 * 60
 
 user32 = desktop.user32
 powrprof = ctypes.WinDLL('powrprof', use_last_error=True)
@@ -41,6 +48,7 @@ user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 # Start menu name to the id that opens it
 _apps: Dict[str, str] = {}
+_apps_read_at = 0.0
 
 
 def _powershell(script: str) -> Optional[str]:
@@ -57,7 +65,8 @@ def _powershell(script: str) -> Optional[str]:
 
 
 def apps() -> Dict[str, str]:
-    global _apps
+    global _apps, _apps_read_at
+    _apps_read_at = time.time()
     found = _powershell(APPS_SCRIPT)
     if found:
         _apps = {app['Name']: app['AppID'] for app in json.loads(found)}
@@ -119,13 +128,19 @@ def set_brightness(level: Optional[int], step: int) -> Optional[int]:
     return int(new) if new and new.isdigit() else None
 
 
-def open_path(path: str) -> None:
-    os.startfile(path)
+def open_path(path: str) -> bool:
+    try:
+        os.startfile(path)
+    # A folder OneDrive moved somewhere else isn't there
+    except OSError as e:
+        logger.error(f'Failed to open {path}: {e}')
+        return False
+    return True
 
 
 def open_app(name: str) -> Optional[str]:
     found = actions.best_match(name, list(_apps))
-    if not found:
+    if not found and time.time() - _apps_read_at > APPS_GAP:
         # Installed since the list was read
         found = actions.best_match(name, list(apps()))
     if not found:
@@ -143,12 +158,19 @@ def _windows() -> List[int]:
 
     def add(window: int, _: int) -> bool:
         if (user32.IsWindowVisible(window) and user32.GetWindowTextLengthW(window)
-                and not user32.GetWindow(window, GW_OWNER) and window != desktop.OWN_WINDOW):
+                and not user32.GetWindow(window, GW_OWNER) and window != desktop.OWN_WINDOW
+                and _class(window) not in desktop.SHELL_WINDOWS):
             found.append(window)
         return True
 
     user32.EnumWindows(EnumWindowsProc(add), 0)
     return found
+
+
+def _class(window: int) -> str:
+    buffer = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(window, buffer, len(buffer))
+    return buffer.value
 
 
 def _title(window: int) -> str:
@@ -159,11 +181,13 @@ def _title(window: int) -> str:
 
 # The same as clicking the X, so an app with unsaved work still gets to ask
 def close_app(name: Optional[str]) -> Optional[str]:
+    # Only the window in front, not every window of that app
     if name is None:
         front = desktop.front_app()
         if not front:
             return None
-        name = front[0]
+        user32.PostMessageW(user32.GetForegroundWindow(), WM_CLOSE, 0, 0)
+        return front[0]
     names = {}
     for window in _windows():
         app = desktop.app_name(window, _title(window))
