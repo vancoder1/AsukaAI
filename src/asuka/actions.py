@@ -57,7 +57,8 @@ COMMAND_PROMPT = (
     '"remind me to call Sam at 5" -> {"action": "reminder", "what": "call Sam", "when": "at 5", "level": null}\n'
     '"remind me of your favorite movie" -> {"action": "none", "what": "", "when": "", "level": null}\n'
     '"turn it up to 70" -> {"action": "set_volume", "what": "", "when": "", "level": 70}\n'
-    '"the movie was way too loud" -> {"action": "none", "what": "", "when": "", "level": null}\n\n'
+    '"the movie was way too loud" -> {"action": "none", "what": "", "when": "", "level": null}\n'
+    '"want to play chess with me?" -> {"action": "none", "what": "", "when": "", "level": null}\n\n'
     'The user said: "{text}"')
 COMMAND_SCHEMA = {
     'type': 'object',
@@ -275,6 +276,8 @@ class Actions:
         return self._media('pause', 'You paused what was playing for them')
 
     def _play(self, what: str, when: str, level: Optional[int]) -> str:
+        if what.lower().removeprefix('a ') in VAGUE:
+            return ''
         if not what:
             if self.control.media('play'):
                 return 'You started their music again'
