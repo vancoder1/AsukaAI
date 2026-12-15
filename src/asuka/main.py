@@ -9,6 +9,7 @@ from typing import IO, Any, Generator, Iterable, Optional, Tuple
 from rich.text import Text
 
 from asuka import ROOT
+from asuka import actions
 from asuka import ai_model
 from asuka import console
 from asuka import memory
@@ -51,6 +52,7 @@ class ConversationManager:
         self.session_lock = None if check else self._initialize_lock()
         # Before the voice loads, so it starts while her own window is still in front
         self.senses = None if check else senses.Senses()
+        self.actions = None if check else actions.Actions(self._on_alarm)
         self.turns = queue.Queue()
         self._interrupted = threading.Event()
         self._replying = False
@@ -102,7 +104,7 @@ class ConversationManager:
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
-        return ai_model.AIModel(session_id=self.session_id, senses=self.senses)
+        return ai_model.AIModel(session_id=self.session_id, senses=self.senses, actions=self.actions)
 
     def run(self) -> None:
         if self.stt:
@@ -175,6 +177,16 @@ class ConversationManager:
         if self._replying:
             self.interrupt()
 
+    # Runs on the timer's own thread
+    def _on_alarm(self, text: str) -> None:
+        self.asuka_ai.alarm(text)
+        if self.text_mode:
+            # Typing waits for Enter, so she can only bring it up with her next reply
+            console.window.print(f'\a{text}', style='asuka')
+        else:
+            # An empty turn, so she says it without anyone talking first
+            self.turns.put(('', time.time()))
+
     # Runs on the microphone's thread
     def _on_speech(self) -> None:
         if self._replying:
@@ -202,7 +214,7 @@ class ConversationManager:
 
     def reply(self, input_text: str, speech_end: float) -> None:
         logger.info(f'YOU: {input_text}')
-        if not self.text_mode:
+        if not self.text_mode and input_text.strip():
             console.window.print()
             console.you(input_text)
         self._interrupted.clear()
@@ -227,6 +239,8 @@ class ConversationManager:
             console.reply_done(self._shown.strip() if reply is None else reply,
                                reply is None or self._interrupted.is_set())
         self.asuka_ai.remember(input_text, reply)
+        if self.actions:
+            self.actions.after_reply()
         if first_audio and self._first_token_at:
             logger.info(f"Replied {first_audio - speech_end:.2f}s after you stopped talking "
                         f"(turn {self._reply_started_at - speech_end:.2f}s, "
@@ -261,6 +275,8 @@ class ConversationManager:
         if self.tts:
             self.tts.close()
         self.asuka_ai.close()
+        if self.actions:
+            self.actions.close()
         if self.senses:
             self.senses.close()
         if self.session_lock:
