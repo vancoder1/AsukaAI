@@ -69,6 +69,13 @@ def add_to_start_menu() -> None:
     make_link(START_MENU_LINK)
 
 
+def start_with_windows(on: bool) -> None:
+    if on:
+        make_link(STARTUP_LINK, ' --hidden', SW_SHOWMINNOACTIVE)
+    else:
+        os.remove(STARTUP_LINK)
+
+
 class Tray:
     def __init__(self, hidden: bool = False):
         self.hidden = hidden
@@ -163,14 +170,8 @@ class Tray:
         subprocess.Popen(['notepad', USER_CONFIG])
 
     def _toggle_startup(self) -> None:
-        if os.path.exists(STARTUP_LINK):
-            os.remove(STARTUP_LINK)
-        else:
-            self._add_to_startup()
-
-    def _add_to_startup(self) -> None:
         try:
-            make_link(STARTUP_LINK, ' --hidden', SW_SHOWMINNOACTIVE)
+            start_with_windows(not os.path.exists(STARTUP_LINK))
         # Already in the log, the tick just stays off
         except subprocess.CalledProcessError:
             pass
