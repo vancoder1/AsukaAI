@@ -54,6 +54,7 @@ The installer sets up everything else, downloads her models and asks whether to 
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
+- **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face and follows your cursor with her eyes, see [On the desktop](#on-the-desktop).
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
 
 ## ⚙️ How it works
@@ -179,6 +180,16 @@ On Windows her icon shows up in the tray while she runs. Its dot is green while 
 
 Her window only fully hides when she was started from the Start menu or with Windows. Started from Windows Terminal it gets minimized instead.
 
+### On the desktop
+
+On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up when you talk, looks away while she thinks, and dozes off when you've been gone for five minutes.
+
+- Drag her to move her, she drops back onto the taskbar and stays there the next time too.
+- Click her to poke her.
+- Right-click her to mute the mic, the same as `Ctrl+Alt+M`.
+
+She hides while a game or a video is fullscreen. Clicks next to her go to the window behind. `pet.show = false` turns her off and `pet.size` makes her bigger or smaller.
+
 ### Text mode
 
 - **Windows**: `.\start.bat --text`
@@ -239,6 +250,8 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 | `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty guesses it, `"none"` for no weather, see [Her senses](#her-senses) |
 | `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer and your screen when you ask |
+| `pet.show` | `true` | Shows her on the desktop, Windows only for now, see [On the desktop](#on-the-desktop) |
+| `pet.size` | `380` | How tall she is in pixels, before the scaling in the Windows display settings |
 
 ### Microphone and speakers
 
@@ -412,6 +425,7 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice (CC BY 4.0), run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it (Apache 2.0)
 - The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from (CC BY 4.0)
 - [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI, which read jane's lines in each mood once to make her moods (MIT)
+- [Unmerge](https://unmerge-team.itch.io/live2d-vtuber-23-layer-psd-sample) for the drawing of her on the desktop (CC0)
 - [uv](https://github.com/astral-sh/uv) for the install
 
 ## 📬 Contact
