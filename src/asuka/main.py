@@ -131,8 +131,8 @@ class ConversationManager:
                 self.reply(input_text, time.time())
             else:
                 text, speech_end = self._next_turn()
-                # Said just before the mic got muted
-                if not self.stt.muted:
+                # Said just before the mic got muted, an alarm still gets said
+                if not self.stt.muted or not text.strip():
                     self.reply(text, speech_end)
 
     def _show_memory(self) -> None:
@@ -182,7 +182,7 @@ class ConversationManager:
         self.asuka_ai.alarm(text)
         if self.text_mode:
             # Typing waits for Enter, so she can only bring it up with her next reply
-            console.window.print(f'\a{text}', style='asuka')
+            console.window.print(text, style='asuka', markup=False)
         else:
             # An empty turn, so she says it without anyone talking first
             self.turns.put(('', time.time()))

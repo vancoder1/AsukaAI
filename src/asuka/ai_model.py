@@ -151,6 +151,7 @@ class AIModel:
         self._asked_at: Optional[str] = None
         self._sensed: Dict[str, str] = {}
         self._alarms: List[str] = []
+        self._alarms_lock = threading.Lock()
         self._picture_room = 0
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
@@ -414,9 +415,10 @@ class AIModel:
 
     def _act(self, input_text: str) -> Dict[str, str]:
         found = {}
-        if self._alarms:
-            found['alarm'] = '. '.join(self._alarms)
-            self._alarms = []
+        # Only taken off the list once she said it, in remember()
+        with self._alarms_lock:
+            if self._alarms:
+                found['alarm'] = '. '.join(self._alarms)
         if not self.actions or not input_text.strip():
             return found
         try:
@@ -431,7 +433,8 @@ class AIModel:
 
     # Said with her next reply, it went off while nobody was talking
     def alarm(self, text: str) -> None:
-        self._alarms.append(f'{text}, tell them')
+        with self._alarms_lock:
+            self._alarms.append(f'{text}, tell them')
 
     def _notice(self, input_text: str) -> Tuple[Dict[str, str], Optional[bytes]]:
         if not self.senses:
@@ -454,6 +457,9 @@ class AIModel:
             self._carried = input_text
             return
         self._carried = ''
+        if 'alarm' in self._sensed:
+            with self._alarms_lock:
+                self._alarms = [text for text in self._alarms if text not in self._sensed['alarm']]
         now = datetime.datetime.now().isoformat(timespec='seconds')
         asked = {'role': 'user', 'content': input_text, 'time': self._asked_at or now}
         if self._sensed:
