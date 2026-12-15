@@ -14,14 +14,17 @@
 
 Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. Everything happens on your PC, so nothing you say ever leaves it. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
-She lives in your computer and talks like an old friend: quick, opinionated, a bit of a mess, she teases you but goes soft when you've had a bad day. In there she binges cooking competitions, defends old pop punk and has been stuck on the same crossword for a week. That all comes from a text prompt, which you can rewrite into whoever you want.
+She lives in your computer and talks like an old friend: quick, opinionated, a bit of a mess, she teases you but goes soft when you've had a bad day. In there she's stuck in silver in Valorant, buys games on sale she never starts and defends old pop punk. That all comes from a text prompt, which you can rewrite into whoever you want.
 
 ```text
 You: Hey Asuka, what's up
-Asuka: Just fiddling with this crossword, it's impossible. What are you up to?
+Asuka: Nothing much, just scrolling through some nonsense on here. What about you?
 
 You: What do you think of pineapple on pizza?
-Asuka: It's a total crime against good taste. Seriously, who even thinks that's okay?
+Asuka: That's just a crime against good food. No way.
+
+You: Are you any good at games?
+Asuka: Well, I'm decent at Stardew Valley. Valorant is just a constant reminder that the team is hopeless.
 
 You: Are you an AI?
 Asuka: You keep asking that, don't you? I just live here.
