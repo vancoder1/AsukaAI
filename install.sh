@@ -61,12 +61,18 @@ uv run --locked python -c "import sounddevice" 2>/dev/null || {
     }
 }
 
+# Before the downloads, so the model and voice picked here are the ones downloaded
+if [ -t 0 ] && [ ! -e config/config.toml ]; then
+    echo "Opening her settings, save or close them to go on..."
+    uv run --locked asuka --setup || echo "[WARNING] Nothing picked, she starts with the defaults"
+fi
+
 # Download the models so the first start doesn't have to
 echo "Downloading models..."
 uv run --locked asuka --download || echo "[WARNING] Some downloads didn't finish, the first start will try again"
 
 echo "Installation complete! Run ./start.sh to launch"
-echo "To pick her microphone, speakers, voice or model first, run ./start.sh --setup"
+echo "To change her microphone, speakers, voice or model later, run ./start.sh --setup"
 
 # Only asked when someone is there to answer, not when another script runs this
 if [ -t 0 ]; then

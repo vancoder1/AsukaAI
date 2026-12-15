@@ -63,6 +63,14 @@ if not defined OLLAMA_HOST (
     )
 )
 
+:: Before the downloads, so the model and voice picked here are the ones downloaded
+if not exist "config\config.toml" (
+    echo Opening her settings, save or close them to go on...
+    uv run --locked asuka --setup || (
+        echo [WARNING] Nothing picked, she starts with the defaults
+    )
+)
+
 :: Download the models so the first start doesn't have to
 echo Downloading models...
 uv run --locked asuka --download || (
@@ -76,7 +84,7 @@ uv run --locked python -c "from asuka import tray; tray.add_to_start_menu()" || 
 )
 
 echo Installation complete! Run start.bat to launch
-echo To pick her microphone, speakers, voice or model first, run start.bat --setup
+echo To change her microphone, speakers, voice or model later, run start.bat --setup
 
 :: Nothing gets typed when a script runs this, so it goes on to the pause
 set "START="
