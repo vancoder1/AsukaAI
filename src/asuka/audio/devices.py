@@ -85,6 +85,15 @@ def find(name: Union[str, int], kind: str) -> Optional[int]:
     return matches[0]['index']
 
 
+# What to show for each device and what to save for it
+def choices(kind: str) -> Dict[str, Union[str, int]]:
+    found = _devices(kind)
+    names = collections.Counter(device['name'] for device in found)
+    # Two of the same mic share a name, then only the number tells them apart
+    return {device['name'] if names[device['name']] == 1 else f"{device['name']} ({device['index']})":
+            device['name'] if names[device['name']] == 1 else device['index'] for device in found}
+
+
 def name_of(index: int, kind: str) -> Optional[str]:
     return next((device['name'] for device in _devices(kind) if device['index'] == index), None)
 

@@ -2,6 +2,7 @@ import _thread
 import ctypes
 import os
 import subprocess
+import sys
 import threading
 from typing import Any, Dict, Optional
 
@@ -74,6 +75,7 @@ class Tray:
         self.manager: Optional[Any] = None
         self.window = ctypes.windll.kernel32.GetConsoleWindow()
         self._state = 'starting'
+        self._settings: Optional[subprocess.Popen] = None
         self._closed = threading.Event()
         self._images = self._initialize_images()
         self.icon = self._initialize_icon()
@@ -97,7 +99,8 @@ class Tray:
                              default=True),
             pystray.MenuItem('Mute microphone', self._toggle_mic, enabled=lambda item: self.manager is not None,
                              checked=lambda item: bool(self.manager and self.manager.stt.muted)),
-            pystray.MenuItem('Open settings', self._open_settings),
+            pystray.MenuItem('Settings', self._open_settings),
+            pystray.MenuItem('Open config file', self._open_config),
             pystray.MenuItem('Start with Windows', self._toggle_startup,
                              checked=lambda item: os.path.exists(STARTUP_LINK)),
             pystray.Menu.SEPARATOR,
@@ -147,6 +150,12 @@ class Tray:
         self.manager.toggle_mic()
 
     def _open_settings(self) -> None:
+        if self._settings and self._settings.poll() is None:
+            return
+        self._settings = subprocess.Popen([sys.executable, '-m', 'asuka.settings_window'], cwd=ROOT,
+                                          creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def _open_config(self) -> None:
         if not os.path.exists(USER_CONFIG):
             with open(USER_CONFIG, 'w', encoding='utf-8') as file:
                 file.write('# Copy the settings you want to change here from default.toml, with their [section]\n'

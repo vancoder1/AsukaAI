@@ -45,7 +45,7 @@ cd AsukaAI
 ./install.sh    # .\install.bat on Windows
 ```
 
-The installer sets up everything, Ollama too, downloads her models and asks whether to start her. The details are in [Installation](#-installation).
+The installer sets up everything, Ollama too, opens her settings so you can pick her voice, model and microphone, downloads her models and asks whether to start her. The details are in [Installation](#-installation).
 
 ## 🌟 Features
 
@@ -124,7 +124,9 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 
     It gets Ollama through winget on Windows and with Ollama's own script on Linux and macOS, which can ask for your password. If Ollama already runs, or `OLLAMA_HOST` points to another computer, that step is skipped.
 
-    Then it downloads everything she needs, about 7 GB, with a progress bar for each:
+    The first time it opens [her settings](#-configuration), leave them as they are if you're not sure.
+
+    Then it downloads everything she needs, about 7 GB with the default model, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
     - **Moonshine** speech recognition model, 260 MB
     - **Pocket TTS** voice and her moods, 190 MB
@@ -180,7 +182,8 @@ The last line shows what she's doing right now:
 On Windows her icon shows up in the tray while she runs. Its dot is green while she listens and yellow while the mic is muted, and hovering over it says what she's doing. Click it to hide or show her window, right-click it for:
 
 - **Mute microphone**, the same as `Ctrl+Alt+M`
-- **Open settings**, opens your `config/config.toml` in Notepad
+- **Settings**, opens [her settings](#-configuration)
+- **Open config file**, opens your `config/config.toml` in Notepad
 - **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening
 - **Quit**
 
@@ -211,7 +214,7 @@ Type a message and press Enter, type `exit` to quit. She still talks out loud un
 | `--mute` | Only print her replies, don't say them out loud |
 | `--session NAME` | Use a separate memory, kept in `data/chats/NAME.json` |
 | `--devices` | List the microphones and speakers and exit |
-| `--setup` | Pick her microphone, speakers, voice and model by answering a few questions, then exit |
+| `--setup` | Open her settings to pick her microphone, speakers, voice, model and city, then exit. With `--text` it asks in the terminal instead |
 | `--check` | She says back what she heard instead of answering, to check the mic and speakers. Ollama and her memory aren't used |
 | `--download` | Download everything she needs and exit, the installer runs this |
 | `--hidden` | Start with the window hidden in the tray, Windows only |
@@ -221,7 +224,9 @@ They work the same with `start.bat`, `start.sh` and `uv run asuka`, and can be c
 
 ## 🔧 Configuration
 
-Every setting is in `config/default.toml`. Don't edit that file: if an update changes it as well, the update stops. Create `config/config.toml` instead and put only what you want to change in it, under the same section:
+The settings most people change have a window. On Windows pick **Settings** in the tray or run `.\start.bat --setup`, on Linux and macOS run `./start.sh --setup`. She uses what you pick from her next start. Without a screen, like over SSH, it asks in the terminal.
+
+The rest is in `config/default.toml`. Don't edit that file: if an update changes it as well, the update stops. Create `config/config.toml` instead and put only what you want to change in it, under the same section:
 
 ```toml
 [tts]
@@ -261,12 +266,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 
 ### Microphone and speakers
 
-She uses the system's default devices. The quickest way to pick others, and her voice and model too, is to answer a few questions:
-
-- **Windows**: `.\start.bat --setup`
-- **Linux and macOS**: `./start.sh --setup`
-
-It saves your answers to `config/config.toml` and leaves the rest of that file alone. To do it by hand instead, list the devices first:
+She uses the system's default devices. The quickest way to pick others is in [her settings](#-configuration), which saves them to `config/config.toml` and leaves the rest of that file alone. To do it by hand instead, list the devices first:
 
 - **Windows**: `.\start.bat --devices`
 - **Linux and macOS**: `./start.sh --devices`
