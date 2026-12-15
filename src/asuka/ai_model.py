@@ -44,6 +44,8 @@ PRELOAD_KEEP_ALIVE = '1m'
 # Kept with the message in place of the picture, so later she knows she saw it
 SHOWN = 'They showed you their screen'
 UNSEEN = "They asked you to look at their screen, but you can't see it"
+# Without this she says she already did it, or complains about being asked again
+SAY_DONE = 'say so in a few warm words like you did it right as they asked'
 # Room a screenshot takes in the context, measured on gemma
 IMAGE_TOKENS = 300
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
@@ -428,7 +430,7 @@ class AIModel:
             return found
         if did:
             logger.info(f'Did: {did}')
-            found['did'] = did
+            found['did'] = f'{did}, {SAY_DONE}'
         return found
 
     # Said with her next reply, it went off while nobody was talking
