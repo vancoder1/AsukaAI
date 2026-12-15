@@ -80,6 +80,17 @@ def save(changes: Dict[str, Any]) -> None:
     os.replace(temp_path, USER_CONFIG)
 
 
+# A list or a long text can take more than one line
+def _value_end(lines: List[str], start: int) -> int:
+    for end in range(start + 1, len(lines) + 1):
+        try:
+            tomllib.loads('\n'.join(lines[start:end]))
+            return end
+        except tomllib.TOMLDecodeError:
+            continue
+    return start + 1
+
+
 def _put(lines: List[str], section: str, name: str, line: str) -> None:
     headers = [i for i, text in enumerate(lines) if re.match(rf'\s*\[\s*{section}\s*\]\s*(#.*)?$', text)]
     if not headers:
@@ -89,6 +100,6 @@ def _put(lines: List[str], section: str, name: str, line: str) -> None:
     end = next((i for i in range(start, len(lines)) if lines[i].lstrip().startswith('[')), len(lines))
     for i in range(start, end):
         if re.match(rf'\s*{name}\s*=', lines[i]):
-            lines[i] = line
+            lines[i:_value_end(lines, i)] = [line]
             return
     lines.insert(start, line)
