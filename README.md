@@ -35,7 +35,9 @@ Asuka: What happened? Tell me about it.
 
 ## ⚡ Quick start
 
-Install [Ollama](https://ollama.com/download) and [Git](https://git-scm.com/downloads), then:
+**Windows**: [Download the ZIP](https://github.com/vancoder1/AsukaAI/archive/refs/heads/main.zip), unpack it where she should live and double-click `install.bat`. Windows may ask first, since it came from the internet.
+
+**Linux and macOS**, or anywhere with [Git](https://git-scm.com/downloads), which also makes updating easy:
 
 ```sh
 git clone https://github.com/vancoder1/AsukaAI.git
@@ -43,7 +45,7 @@ cd AsukaAI
 ./install.sh    # .\install.bat on Windows
 ```
 
-The installer sets up everything else, downloads her models and asks whether to start her. The details are in [Installation](#-installation).
+The installer sets up everything, Ollama too, downloads her models and asks whether to start her. The details are in [Installation](#-installation).
 
 ## 🌟 Features
 
@@ -96,16 +98,15 @@ flowchart LR
 
 ### Before you start
 
-1. **Ollama**: Install it from [ollama.com](https://ollama.com/download). You don't have to download a model, the installer pulls hers. If Ollama isn't running when she starts, she starts it herself.
-2. **Git**: To download the project and to update it later, from [git-scm.com](https://git-scm.com/downloads).
-3. **PortAudio** (Linux only): For the microphone and speakers.
+1. **Git**: To download the project and to update it later, from [git-scm.com](https://git-scm.com/downloads). Without it you can [download the ZIP](https://github.com/vancoder1/AsukaAI/archive/refs/heads/main.zip) instead, only the updater doesn't work then.
+2. **PortAudio** (Linux only): For the microphone and speakers.
     ```sh
     sudo apt install libportaudio2    # Debian, Ubuntu
     sudo dnf install portaudio        # Fedora
     sudo pacman -S portaudio          # Arch
     ```
 
-You don't need Python. The installer gets one by itself and doesn't change any Python you already have.
+You don't need Python or Ollama. The installer gets a Python by itself and doesn't change any you already have, and it installs [Ollama](https://ollama.com/download) if you don't have it. If Ollama isn't running when she starts, she starts it herself.
 
 ### Install
 
@@ -120,6 +121,8 @@ You don't need Python. The installer gets one by itself and doesn't change any P
     - **Linux and macOS**: `./install.sh`
 
     It installs [uv](https://docs.astral.sh/uv/) if you don't have it. uv uses a Python 3.12 you already have or downloads its own into your user folder, and puts everything else into a `.venv` folder inside the project. Running it again is safe.
+
+    It gets Ollama through winget on Windows and with Ollama's own script on Linux and macOS, which can ask for your password. If you set `OLLAMA_HOST`, that step is skipped.
 
     Then it downloads everything she needs, about 7 GB, with a progress bar for each:
     - **Gemma 4** through Ollama, 6.6 GB
