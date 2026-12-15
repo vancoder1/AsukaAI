@@ -21,6 +21,7 @@ command -v uv >/dev/null 2>&1 || {
 # Open Settings
 echo "Opening her settings..."
 uv run -q --locked asuka --setup "$@" || {
-    echo "[ERROR] Settings didn't open, see above"
-    exit 1
+    code=$?
+    echo "[ERROR] Settings stopped, see above"
+    exit $code
 }

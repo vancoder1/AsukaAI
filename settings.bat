@@ -25,7 +25,7 @@ where uv >nul 2>nul || (
 :: Open Settings
 echo Opening her settings...
 uv run -q --locked asuka --setup %* || (
-    echo [ERROR] Settings didn't open, see above
+    echo [ERROR] Settings stopped, see above
     goto end
 )
 exit /b
