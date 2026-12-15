@@ -48,10 +48,13 @@ uv run --locked python -c "import moonshine_voice, onnxruntime, ollama; print('M
     goto end
 )
 
-:: Ollama Check
-ollama --version >nul 2>&1 || (
-    echo [WARNING] Ollama not found - Asuka needs it to talk
-    echo Download from: https://ollama.com/download
+:: Install Ollama, not with its own PowerShell line, Defender takes that for a trojan
+uv run --locked python -c "from asuka.utils import ollama_service; exit(ollama_service.is_missing())" || (
+    echo Installing Ollama, it's a big download...
+    winget install --id Ollama.Ollama -e --silent --accept-source-agreements --accept-package-agreements || (
+        echo [WARNING] Ollama installation failed - Asuka needs it to talk
+        echo [HELP] Install it by hand from https://ollama.com/download
+    )
 )
 
 :: Download the models so the first start doesn't have to

@@ -23,6 +23,8 @@ WINDOWS_APP = (os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Ollama', 'o
 MAC_APP = '/Applications/Ollama.app'
 # Ollama's Linux installer runs it as a service with its own models folder, a second one by hand wouldn't see them
 SERVICE_FILE = '/etc/systemd/system/ollama.service'
+# Only there while systemd runs, WSL can have the service without it
+SYSTEMD = '/run/systemd/system'
 START_HINT = 'Start Ollama yourself, then start Asuka again'
 
 
@@ -43,6 +45,11 @@ def answers() -> bool:
     return True
 
 
+# One that answers can also run in Docker or WSL
+def is_missing() -> bool:
+    return is_local() and not is_installed() and not answers()
+
+
 def _launch() -> None:
     if sys.platform == 'win32' and os.path.exists(WINDOWS_APP):
         subprocess.Popen([WINDOWS_APP], creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
@@ -60,7 +67,7 @@ def _launch() -> None:
 
 
 def start() -> None:
-    if os.path.exists(SERVICE_FILE):
+    if os.path.exists(SERVICE_FILE) and os.path.exists(SYSTEMD):
         logger.error("Failed to connect to Ollama, its service isn't running")
         raise console.Failure('Failed to connect to Ollama', 'Start it with: sudo systemctl start ollama')
     with console.step('Starting Ollama', 'Ollama'):
