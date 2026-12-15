@@ -9,6 +9,8 @@ logger = lc.configure_logger(__name__)
 
 # From winuser.h
 MODIFIERS = {'alt': 0x1, 'ctrl': 0x2, 'shift': 0x4, 'win': 0x8}
+# What VkKeyScanW says has to be held for a character, in its high byte
+HELD = {0x1: 'shift', 0x2: 'ctrl', 0x4: 'alt'}
 MOD_NOREPEAT = 0x4000
 VK_F1 = 0x70
 WM_HOTKEY = 0x0312
@@ -16,6 +18,7 @@ WM_QUIT = 0x0012
 PM_NOREMOVE = 0
 
 user32 = ctypes.WinDLL('user32', use_last_error=True)
+user32.VkKeyScanW.restype = ctypes.c_short
 
 
 def parse(keys: str) -> Tuple[int, int]:
@@ -30,6 +33,11 @@ def parse(keys: str) -> Tuple[int, int]:
         code = user32.VkKeyScanW(ord(key))
         if code == -1:
             raise ValueError(f"{key} isn't on this keyboard")
+        # Like shift for !, but a letter or digit is just its key, whatever the layout
+        if not key.isalnum():
+            for bit, held in HELD.items():
+                if (code >> 8) & bit:
+                    modifiers |= MODIFIERS[held]
         return modifiers, code & 0xff
     if key[:1] == 'f' and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
         return modifiers, VK_F1 + int(key[1:]) - 1
