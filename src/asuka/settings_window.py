@@ -114,8 +114,8 @@ class SettingsWindow:
                                       f"Only {', '.join(pocket.VOICES_WITH_MOODS)} has her moods")
         self.speakers = self._add_choice(tab, 'tts.speakers', 'Speakers', _devices('output'))
         self.model = self._add_choice(tab, 'llama.model', 'Model', {model: model for model in MODELS},
-                                      'gemma4:e4b is quicker but censored, llama3.2 needs less VRAM,\n'
-                                      'llama3.2:1b no GPU, or type any other from ollama.com', True)
+                                      'gemma4:e4b is quicker but censored, llama3.2 for less than 6 GB\n'
+                                      'of VRAM, llama3.2:1b without a GPU, or any other from ollama.com', True)
         if sys.platform == 'win32':
             self.pet = self._add_switch(tab, 'pet.show', 'Show her on the desktop')
             self.pet_size = self._add_slider(tab, 'pet.size', 'Her size', 200, 700, 10, 'px')

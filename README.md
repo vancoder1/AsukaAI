@@ -146,12 +146,12 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 Wait for `Listening, just start talking` and say something.
 
 ```text
-Asuka  MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K · session asuka_session
+Asuka  Gemma4-E4B-Uncensored-A8F4-128K · session asuka_session
 ✓ Voice detection
 ✓ Smart Turn
 ✓ Speech recognition, medium-streaming
 ✓ Voice, jane  1.3s
-✓ MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K  6.2s
+✓ Gemma4-E4B-Uncensored-A8F4-128K  6.2s
 Listening, just start talking. Ctrl+C to quit
 
 You: hey Asuka, what are you up to today
@@ -301,7 +301,7 @@ A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jan
 
 ### Her brain
 
-Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default is [an uncensored Gemma 4 E4B](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K), so she talks about things the original won't. `gemma4:e4b` is the original, it does what you ask her for a little quicker. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
+Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default is [an uncensored Gemma 4 E4B](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K), so she shies away from less. MobiusDevelopment made it, not Google. `gemma4:e4b` is the original, it writes her replies about a third quicker and needs the same VRAM. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
 
 ### Her personality
 
@@ -406,7 +406,7 @@ How much she can do depends on the system:
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.
-- **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
+- **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "gemma4:e4b"`, `"llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
 - **PortAudio not found** (Linux): The installer warns about it, and starting stops with `PortAudio library not found`. Install PortAudio, see [Before you start](#before-you-start). Text mode with `--mute` works without it.
 - **`[ERROR] Update failed`**: One of the project's own files was changed. `git status` shows which. Move your changes into `config/config.toml`, undo them with `git checkout -- <file>`, then update again.
 - **Something else**: Every error ends with `Full log:` and the path of today's log file, which has everything that happened. Starting with `--verbose` shows the same in the window. If you open an issue with it, check it for anything private first.
@@ -419,6 +419,8 @@ How much she can do depends on the system:
 It pulls the latest version with git and updates the dependencies. Your `config/config.toml`, her memory and the logs stay as they are. Updating only works in a folder made with `git clone`. If you got the project as a ZIP, get it again with `git clone` once and updates work from then on.
 
 Her voice moved from Kokoro to Pocket TTS. If your `config/config.toml` sets `tts.voice` to a Kokoro or Piper voice, she says so on start and lists the new ones. `tts.language` and `tts.speed` are gone, she warns about them until you take them out.
+
+The default model is an uncensored Gemma 4 now. If you didn't pick one yourself, she downloads it on her next start, 7 GB. To stay with the old one, set `llama.model = "gemma4:e4b"` first. If you don't, `ollama rm gemma4:e4b` frees its 6.6 GB.
 
 <details>
 <summary><b>Coming from the old version</b> (conda and <code>config.json</code>)</summary>
