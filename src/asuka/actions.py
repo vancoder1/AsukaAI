@@ -78,12 +78,13 @@ WORDS = re.compile(
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
     r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
-# The model sometimes takes 'lock in', 'going to sleep', 'stop it' to her or 'let's play' for these
+# The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
 SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
-                           r'playing|spotify|youtube|sound|it off)\b', re.I),
-        'play': re.compile(r"^(?!.*\blet.?s play( something| a game)?\W*$)", re.I)}
+                           r'playing|spotify|youtube|sound|it off)\b', re.I)}
+# Playing with her, not the music, when they name no song
+TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
@@ -271,6 +272,8 @@ class Actions:
             return ''
         action = command['action']
         if action == 'none' or (action in SURE and not SURE[action].search(text)):
+            return ''
+        if action == 'play' and not command['what'].strip() and TOGETHER.search(text):
             return ''
         logger.info(f"Doing {action} {command['what']!r} {command['when']!r} {command['level']}")
         return getattr(self, f'_{action}')(command['what'].strip(), command['when'], command['level'])
