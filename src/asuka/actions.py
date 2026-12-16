@@ -129,15 +129,16 @@ COMMAND_SCHEMA = {
     }}},
     'required': ['actions'],
 }
-LOOK_UP = (r"look (it |that |this )?up|find out|(look|check) online|google|news|headlines?|price|costs?|"
+LOOK_UP = (r"look (it |that |this )?up|find out|(look|check) online|news|headlines?|price|costs?|"
            r"how much (is|are|does|do)|score|who won|did \w+( \w+)? win|release date|(come|comes|coming) out|latest")
 FORECAST = (r"forecast|(will|going to|gonna) (it )?(rain|snow)|umbrella|"
             r"(weather|cold|hot|warm)\b.*\b(tomorrow|tonight|weekend|week|\w+day|in \w+)")
+DAY = re.compile(r'\b((this|next|on|the|day|after) )*(today|tonight|tomorrow|week|weekend|(mon|tues|wednes|thurs|fri|satur|sun)day|here|outside)\b', re.I)
 # Only what gets past this goes to the model, so plain chat isn't any slower
 WORDS = re.compile(
     r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
-    rf"fire up|run|go to|close|quit|exit|kill|shut|search|youtube|timers?|remind|reminder|alarms?|{LOOK_UP}|{FORECAST}|"
+    rf"fire up|run|go to|close|quit|exit|kill|shut|search|google|youtube|timers?|remind|reminder|alarms?|{LOOK_UP}|{FORECAST}|"
     r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
     r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|"
@@ -314,7 +315,7 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
-# She says brightness_up for 'turn the brightness up to 80', and minimize for 'minimize everything'
+# 'Turn the brightness up to 80' comes back as brightness_up with level 80
 def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
         return {**command, 'action': 'show_desktop'}
@@ -360,16 +361,14 @@ def _step_text(step: Dict[str, Any]) -> str:
 # The days they asked about, from a list that starts today
 def _wanted_days(days: List[str], when: str) -> List[str]:
     when = when.lower()
-    named = [day for day in days if day.split()[0].lower() in when]
+    named = [day for day in (days[1:] if 'next' in when else days[:7]) if day.split()[0].lower() in when]
     if 'weekend' in when:
         named = [day for day in days if day.startswith(('Saturday', 'Sunday'))]
     if 'tomorrow' in when:
-        named = [f'tomorrow, {days[1]}']
+        named = [days[2] if 'after tomorrow' in when else f'tomorrow, {days[1]}']
     if re.search(r'\b(today|tonight|now)\b', when):
         named = [f'today, {days[0]}']
-    if 'week' in when and not named:
-        return days
-    return named or days[:3]
+    return named or (days[:7] if when else days[:3])
 
 
 # The window in front, not an app by its name
@@ -460,7 +459,7 @@ class Actions:
         except OSError as e:
             logger.error(f'Failed to save her reminders and routines: {e}')
 
-    # The last thing they said and her answer come along while they're fresh, 'a bit more' is about those
+    # last is what they said before and her answer, 'a bit more' is about that
     def do(self, chat: Chat, text: str, last: Optional[Tuple[str, str]] = None) -> str:
         before = (last[0], self._did, last[1]) if last else None
         self._did = []
@@ -652,13 +651,16 @@ class Actions:
             answer = ''
         if not answer or UNKNOWN.search(answer):
             return f"They asked you to look up {what}, but you couldn't find it, offer to open a search in their browser"
-        # Headlines can't end her note or start a new one
-        return f"You looked up {what} and found this: {answer.translate(str.maketrans('[]', '()')).rstrip('.')}"
+        # Anyone can write a headline, so it can't end her note or start a new one
+        found = ' '.join(answer.split()).translate(str.maketrans('["]', "(')"))
+        return f"You looked up {what} and found this: {found.rstrip('.')}"
 
     def _forecast(self, what: str, when: str, level: Optional[int]) -> str:
         if offline.active:
             return self._cant('check the forecast')
         try:
+            # Sometimes the day ends up in what
+            what, when = DAY.sub('', what).strip(), f'{what} {when}'
             place = weather.find_city(what) if what else weather.remembered(CITY)
             if not place and not what:
                 return "They asked you for the forecast, but you don't know what city they're in, ask them"

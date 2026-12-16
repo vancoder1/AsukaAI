@@ -97,11 +97,12 @@ def now(place: Dict[str, Any]) -> str:
     return f"{WORDS.get(current['weather_code'], 'cloudy')}, {round(current['temperature_2m'])}°{letter}"
 
 
-# Today and the six days after it, a line for each
+# Today and the week after it, a line for each
 def forecast(place: Dict[str, Any]) -> List[str]:
     unit, letter = _unit(place)
     response = httpx.get(FORECAST_URL, timeout=10, params={
         'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1), 'timezone': 'auto',
+        'forecast_days': 8,
         'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'temperature_unit': unit})
     response.raise_for_status()
     daily = response.json()['daily']

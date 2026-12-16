@@ -17,8 +17,8 @@ NEWS_URL = 'https://news.google.com/rss/search'
 COMMON = set('a an the is are was were do does did how when who what where which why of in on to for and or much many long '
              'old tall far big it this that there has have had be been will latest last next about me my you your come came '
              'out get got now today'.split())
-# Characters of an article that go to the model
 ARTICLES = 3
+# Characters of each that go to the model
 INTRO = 1800
 PARAGRAPH = 600
 PARAGRAPHS = 4
