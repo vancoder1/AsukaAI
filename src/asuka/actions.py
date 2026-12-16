@@ -76,6 +76,7 @@ WORDS = re.compile(
     r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
+    r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
     r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
@@ -83,9 +84,13 @@ SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everythin
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
                            r'playing|spotify|youtube|sound|it off)\b', re.I)}
+# Playing with her, not the music, when they name no song
+TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
+# What they call the music that was already on
+MUSIC = {'', 'music', 'the music', 'my music', 'some music'}
 # Without 'the' in front, 'close the game' means whatever is in front
 THIS = {'', 'it', 'this', 'that', 'window', 'this window', 'game', 'this game', 'app', 'this app', 'everything'}
 FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Documents', 'pictures': 'Pictures',
@@ -269,6 +274,8 @@ class Actions:
         action = command['action']
         if action == 'none' or (action in SURE and not SURE[action].search(text)):
             return ''
+        if action == 'play' and not command['what'].strip() and TOGETHER.search(text):
+            return ''
         logger.info(f"Doing {action} {command['what']!r} {command['when']!r} {command['level']}")
         return getattr(self, f'_{action}')(command['what'].strip(), command['when'], command['level'])
 
@@ -289,12 +296,12 @@ class Actions:
         return self._media('pause', 'You paused what was playing for them')
 
     def _play(self, what: str, when: str, level: Optional[int]) -> str:
+        if what.lower() in MUSIC and self.control.media('play'):
+            return 'You started their music again'
+        if not what:
+            return 'They asked you to start the music again, but there was nothing to play'
         if what.lower().removeprefix('a ') in VAGUE:
             return ''
-        if not what:
-            if self.control.media('play'):
-                return 'You started their music again'
-            return 'They asked you to start the music again, but there was nothing to play'
         if offline.active:
             return self._cant(f'play {what} from YouTube')
         video = _first_video(what)
