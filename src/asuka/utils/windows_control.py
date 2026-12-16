@@ -5,7 +5,7 @@ import os
 import subprocess
 import time
 from ctypes import wintypes
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from _ctypes import COMError
 from pycaw.pycaw import AudioUtilities
@@ -24,6 +24,15 @@ GW_OWNER = 4
 VK_LWIN = 0x5B
 VK_D = 0x44
 KEYEVENTF_KEYUP = 0x0002
+SW_MAXIMIZE = 3
+SW_MINIMIZE = 6
+SW_RESTORE = 9
+SWP_NOZORDER = 0x0004
+MONITOR_DEFAULTTONEAREST = 2
+# From dwmapi.h
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
+# From windef.h, positions in real pixels on every screen
+PER_MONITOR_AWARE_V2 = -4
 CREATE_NO_WINDOW = 0x08000000
 # The @() keeps it a list when there's only one app
 APPS_SCRIPT = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-StartApps)'
@@ -38,7 +47,13 @@ BRIGHTNESS_SCRIPT = ('$ErrorActionPreference = "Stop"; '
 # Seconds before a name that isn't in the list reads it again, websites miss it every time
 APPS_GAP = 5 * 60
 
+
+class MonitorInfo(ctypes.Structure):
+    _fields_ = [('size', wintypes.DWORD), ('monitor', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+
+
 user32 = desktop.user32
+dwmapi = ctypes.WinDLL('dwmapi')
 powrprof = ctypes.WinDLL('powrprof', use_last_error=True)
 EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [EnumWindowsProc, wintypes.LPARAM]
@@ -46,6 +61,18 @@ user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetWindow.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.IsZoomed.argtypes = [wintypes.HWND]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = wintypes.HMONITOR
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MonitorInfo)]
+user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
 # Start menu name to the id that opens it
 _apps: Dict[str, str] = {}
 _apps_read_at = 0.0
@@ -179,26 +206,68 @@ def _title(window: int) -> str:
     return buffer.value
 
 
-# The same as clicking the X, so an app with unsaved work still gets to ask
-def close_app(name: Optional[str]) -> Optional[str]:
-    # Only the window in front, not every window of that app
+# The app and its windows, the topmost first, or only the window in front without a name
+def _find(name: Optional[str]) -> Optional[Tuple[str, List[int]]]:
     if name is None:
         front = desktop.front_app()
-        if not front:
-            return None
-        user32.PostMessageW(user32.GetForegroundWindow(), WM_CLOSE, 0, 0)
-        return front[0]
+        return (front[0], [user32.GetForegroundWindow()]) if front else None
     names = {}
     for window in _windows():
         app = desktop.app_name(window, _title(window))
         if app:
             names.setdefault(app[0], []).append(window)
     found = actions.best_match(name, list(names))
+    return (found, names[found]) if found else None
+
+
+# The same as clicking the X, so an app with unsaved work still gets to ask
+def close_app(name: Optional[str]) -> Optional[str]:
+    found = _find(name)
     if not found:
         return None
-    for window in names[found]:
+    for window in found[1]:
         user32.PostMessageW(window, WM_CLOSE, 0, 0)
-    return found
+    return found[0]
+
+
+def _snap(window: int, side: str) -> bool:
+    info = MonitorInfo(ctypes.sizeof(MonitorInfo))
+    outer, seen = wintypes.RECT(), wintypes.RECT()
+    before = user32.SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2)
+    try:
+        user32.GetMonitorInfoW(user32.MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), ctypes.byref(info))
+        user32.GetWindowRect(window, ctypes.byref(outer))
+        dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen), ctypes.sizeof(seen))
+        middle = (info.work.left + info.work.right) // 2
+        left, right = (info.work.left, middle) if side == 'left' else (middle, info.work.right)
+        # Windows have an invisible border, without it there's a gap around them
+        left, right = left - (seen.left - outer.left), right + (outer.right - seen.right)
+        top, bottom = info.work.top - (seen.top - outer.top), info.work.bottom + (outer.bottom - seen.bottom)
+        return bool(user32.SetWindowPos(window, None, left, top, right - left, bottom - top, SWP_NOZORDER))
+    finally:
+        user32.SetThreadDpiAwarenessContext(before)
+
+
+# To the front, minimized, maximized, or on the left or right half of its screen
+def arrange(name: Optional[str], how: str) -> Optional[str]:
+    found = _find(name)
+    if not found:
+        return None
+    app, (window, *_) = found
+    if how == 'minimize':
+        user32.ShowWindow(window, SW_MINIMIZE)
+        return app
+    if user32.IsIconic(window) or (how in ('left', 'right') and user32.IsZoomed(window)):
+        user32.ShowWindow(window, SW_RESTORE)
+    if how == 'maximize':
+        user32.ShowWindow(window, SW_MAXIMIZE)
+    elif how in ('left', 'right') and not _snap(window, how):
+        logger.error(f'Failed to move {app}: {ctypes.get_last_error()}')
+        return None
+    # Without a key press first, Windows often only blinks it in the taskbar
+    user32.keybd_event(0, 0, 0, 0)
+    user32.SetForegroundWindow(window)
+    return app
 
 
 def lock() -> None:

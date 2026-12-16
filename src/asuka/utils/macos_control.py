@@ -87,6 +87,11 @@ def close_app(name: Optional[str]) -> Optional[str]:
     return found
 
 
+# Only on Windows for now
+def arrange(name: Optional[str], how: str) -> Optional[str]:
+    return None
+
+
 # Locks too when the password is asked right after the screen goes off, the default
 def lock() -> None:
     _ran(['pmset', 'displaysleepnow'])

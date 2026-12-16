@@ -369,6 +369,7 @@ Ask her the way you'd ask a friend sitting at your computer, and she does it and
 - **Music and videos**: "Pause", "skip this song", "go back", "play it again". "Play Blinding Lights" puts on the first YouTube video for it.
 - **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
 - **Apps, games and websites**: "Open Spotify", "start Elden Ring", "open my downloads", "go to reddit", "close Chrome". Closing is the same as clicking the X, so an app with unsaved work still asks.
+- **Windows**: "Put Chrome on the left and Discord on the right", "switch to Spotify", "minimize this", "make it full screen". Windows only for now.
 - **Searching**: "Google how to boil an egg", "search YouTube for lofi".
 - **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept when you close her, and one that was due in the meantime she tells you on her next start.
 - **Routines**: "When I say movie mode, pause the music, dim the screen and set the volume to 30". From then on "movie mode" does all of it. "What routines do I have?" lists them and "forget movie mode" deletes one.
@@ -379,8 +380,8 @@ Only messages with words like these are checked for a command, with a quick extr
 How much she can do depends on the system:
 
 - **Windows**: Everything.
-- **macOS**: Brightness isn't there. The music works with Spotify and Music, the first time macOS asks you to allow it.
-- **Linux**: The music needs `playerctl`, the volume `pactl`, the brightness `brightnessctl`, closing apps and showing the desktop `wmctrl` on X11.
+- **macOS**: Brightness and moving windows aren't there. The music works with Spotify and Music, the first time macOS asks you to allow it.
+- **Linux**: The music needs `playerctl`, the volume `pactl`, the brightness `brightnessctl`, closing apps and showing the desktop `wmctrl` on X11. Moving windows isn't there.
 
 ## 🧠 Memory
 

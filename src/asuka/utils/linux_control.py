@@ -111,6 +111,11 @@ def close_app(name: Optional[str]) -> Optional[str]:
     return found
 
 
+# Only on Windows for now
+def arrange(name: Optional[str], how: str) -> Optional[str]:
+    return None
+
+
 def lock() -> None:
     _ran(['loginctl', 'lock-session'])
 
