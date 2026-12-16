@@ -318,7 +318,11 @@ class Actions:
     def _save(self) -> None:
         timers = [{'what': timer.what, 'due': timer.due.isoformat(), 'reminder': timer.reminder, 'length': timer.length}
                   for timer in self.timers]
-        memory.save(self.path, {'timers': timers})
+        try:
+            memory.save(self.path, {'timers': timers})
+        # They still work until she closes
+        except OSError as e:
+            logger.error(f'Failed to save her timers and reminders: {e}')
 
     def do(self, chat: Chat, text: str) -> str:
         if not WORDS.search(text):
