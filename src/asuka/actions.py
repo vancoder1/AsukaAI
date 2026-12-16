@@ -131,6 +131,7 @@ YES_THANKS = re.compile(r'^(\W*(?:yes|yeah|yep|yup|sure|ok|okay)\b.*)\b(?:thanks
 FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
+EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # These move a window, so it has to be open already
 PLACES = ('front', 'minimize', 'maximize', 'left', 'right')
 # Names too vague to open or close anything by
@@ -278,8 +279,10 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
-# The model calls 'turn the brightness up to 80' brightness_up with level 80
-def _to_level(command: Dict[str, Any], text: str) -> Dict[str, Any]:
+# The model calls 'turn the brightness up to 80' brightness_up with level 80, and 'minimize everything' minimize
+def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
+    if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
+        return {**command, 'action': 'show_desktop'}
     name = re.sub('_(up|down)$', '', command['action'])
     if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
         return command
@@ -303,7 +306,7 @@ def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: O
             text = YES_THANKS.sub(r'\1please', text)
     prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    return [_to_level(command, text) for command in answer['actions'] if _meant(command, heard)]
+    return [_corrected(command, text) for command in answer['actions'] if _meant(command, heard)]
 
 
 def about() -> str:
@@ -572,8 +575,6 @@ class Actions:
         return self._arrange(what, 'front', 'You brought {} to the front for them')
 
     def _minimize(self, what: str, when: str, level: Optional[int]) -> str:
-        if re.search(r'\b(everything|all)\b', what, re.I):
-            return self._show_desktop(what, when, level)
         return self._arrange(what, 'minimize', 'You minimized {} for them')
 
     def _maximize(self, what: str, when: str, level: Optional[int]) -> str:
