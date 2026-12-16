@@ -188,6 +188,8 @@ class PetWindow:
         self._look_at_window()
         state = ctypes.c_int()
         shell32.SHQueryUserNotificationState(ctypes.byref(state))
+        # Asking that makes Windows take her for frozen, any message clears it
+        glfw.post_empty_event()
         hidden = state.value in FULLSCREEN
         if hidden != self._hidden:
             self._hidden = hidden
