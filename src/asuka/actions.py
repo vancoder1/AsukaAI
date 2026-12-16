@@ -98,7 +98,7 @@ FOLLOW_UP = ('Just before this the user said "{said}", these were the actions: {
              'leave the list empty.\n\n')
 COMMAND_SCHEMA = {
     'type': 'object',
-    'properties': {'actions': {'type': 'array', 'maxItems': 5, 'items': {
+    'properties': {'actions': {'type': 'array', 'maxItems': 8, 'items': {
         'type': 'object',
         'properties': {
             'action': {'type': 'string', 'enum': list(ACTIONS)},
@@ -327,11 +327,13 @@ def _is_this(what: str) -> bool:
     return what.lower().removeprefix('the ') in THIS
 
 
-# What gets opened comes last, or 'close this' would close it, but before it gets moved
+# 'Close this' is about what's in front now, not what she is about to open
 def _turn(command: Dict[str, Any]) -> int:
-    if command['action'] in PLACES and not _is_this(command['what']):
-        return 2
-    return int(command['action'] == 'open')
+    if command['action'] == 'show_desktop':
+        return 0
+    if command['action'] in PLACES:
+        return 0 if _is_this(command['what']) else 2
+    return 0 if command['action'] == 'close' and _is_this(command['what']) else 1
 
 
 class Timer:
