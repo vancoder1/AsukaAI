@@ -55,7 +55,7 @@ class ConversationManager:
         self.session_lock = None if check else self._initialize_lock()
         # Before the voice loads, so it starts while her own window is still in front
         self.senses = None if check else senses.Senses()
-        self.actions = None if check else actions.Actions(self._on_alarm)
+        self.actions = None if check else self._initialize_actions()
         self.turns = queue.Queue()
         self._interrupted = threading.Event()
         self._replying = False
@@ -72,6 +72,11 @@ class ConversationManager:
         self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
+        if self.actions:
+            self.actions.start()
+
+    def _initialize_actions(self) -> actions.Actions:
+        return actions.Actions(self._on_alarm, os.path.join(ai_model.HISTORY_DIR, f'{self.session_id}.actions.json'))
 
     def _initialize_lock(self) -> IO[str]:
         session = os.path.join(ai_model.HISTORY_DIR, self.session_id)
