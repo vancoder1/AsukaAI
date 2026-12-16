@@ -109,7 +109,7 @@ WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
          "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
          "reminders, take a screenshot, show the desktop, and lock the computer or put it to sleep. You only do "
-         "these when they ask, and a note tells you what you did.")
+         "these when they ask.")
 ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites, search the web, set', 'apps and games, set') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
