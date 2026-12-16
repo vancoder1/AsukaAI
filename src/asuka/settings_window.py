@@ -26,7 +26,7 @@ PORTRAIT = os.path.join(ROOT, 'assets', 'portrait.png')
 SYSTEM_DEFAULT = 'System default'
 CITIES = {'Guess it from my internet address': '', 'No weather': 'none'}
 # Tried with her and small enough for most computers, the rest of the library can be typed in
-MODELS = ['gemma4:e4b', 'llama3.2', 'llama3.2:1b']
+MODELS = ['MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K', 'gemma4:e4b', 'llama3.2', 'llama3.2:1b']
 STT_MODELS = {'Most accurate': 'medium-streaming', 'Quicker': 'small-streaming',
               'Quickest, for slow computers': 'tiny-streaming'}
 # Milliseconds between looks at whether the work in the background is done
@@ -114,8 +114,8 @@ class SettingsWindow:
                                       f"Only {', '.join(pocket.VOICES_WITH_MOODS)} has her moods")
         self.speakers = self._add_choice(tab, 'tts.speakers', 'Speakers', _devices('output'))
         self.model = self._add_choice(tab, 'llama.model', 'Model', {model: model for model in MODELS},
-                                      'llama3.2 for less than 6 GB of VRAM, llama3.2:1b without a GPU,\n'
-                                      'or type any other from ollama.com/library', True)
+                                      'gemma4:e4b is quicker but censored, llama3.2 needs less VRAM,\n'
+                                      'llama3.2:1b no GPU, or type any other from ollama.com', True)
         if sys.platform == 'win32':
             self.pet = self._add_switch(tab, 'pet.show', 'Show her on the desktop')
             self.pet_size = self._add_slider(tab, 'pet.size', 'Her size', 200, 700, 10, 'px')

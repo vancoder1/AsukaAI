@@ -126,8 +126,8 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 
     The first time it opens [her settings](#-configuration), leave them as they are if you're not sure.
 
-    Then it downloads everything she needs, about 7 GB with the default model, with a progress bar for each:
-    - **Gemma 4** through Ollama, 6.6 GB
+    Then it downloads everything she needs, about 8 GB with the default model, with a progress bar for each:
+    - **Gemma 4** through Ollama, 7 GB
     - **Moonshine** speech recognition model, 260 MB
     - **Pocket TTS** voice and her moods, 190 MB
     - **Smart Turn**, 9 MB
@@ -146,12 +146,12 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 Wait for `Listening, just start talking` and say something.
 
 ```text
-Asuka  gemma4:e4b · session asuka_session
+Asuka  MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K · session asuka_session
 ✓ Voice detection
 ✓ Smart Turn
 ✓ Speech recognition, medium-streaming
 ✓ Voice, jane  1.3s
-✓ gemma4:e4b  6.2s
+✓ MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K  6.2s
 Listening, just start talking. Ctrl+C to quit
 
 You: hey Asuka, what are you up to today
@@ -253,7 +253,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.mute_hotkey` | `"ctrl+alt+m"` | Mutes and unmutes the mic from any window, like `"ctrl+shift+m"` or `"f9"`. Empty for none. Windows only for now |
 | `tts.voice` | `"jane"` | Her voice, see [Her voice](#her-voice) |
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
-| `llama.model` | `"gemma4:e4b"` | Any model from the [Ollama library](https://ollama.com/library) |
+| `llama.model` | `"MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K"` | Any model from the [Ollama library](https://ollama.com/library) |
 | `llama.system_prompt` | | Her personality |
 | `llama.about_you` | `""` | A line or two about you that she never forgets, like your name |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
@@ -301,7 +301,7 @@ A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jan
 
 ### Her brain
 
-Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default, Gemma 4 E4B, plays her the best. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
+Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default is [an uncensored Gemma 4 E4B](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K), so she talks about things the original won't. `gemma4:e4b` is the original, it does what you ask her for a little quicker. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
 
 ### Her personality
 
@@ -439,7 +439,7 @@ Your chat history is converted on the first start, and the original stays next t
 - On Windows, untick **Start with Windows** in her tray menu first if you ticked it, and remove her from the Start menu.
 - Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
 - The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
-- Remove the language model with `ollama rm gemma4:e4b`. If nothing else uses Ollama, uninstall it too: in the Windows settings under installed apps, by deleting the app on macOS, or with [these steps](https://docs.ollama.com/linux#uninstall) on Linux.
+- Remove the language model with `ollama rm MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K`. If nothing else uses Ollama, uninstall it too: in the Windows settings under installed apps, by deleting the app on macOS, or with [these steps](https://docs.ollama.com/linux#uninstall) on Linux.
 - uv can be removed with [these steps](https://docs.astral.sh/uv/getting-started/installation/#uninstallation).
 
 ## 🤝 Contributing
@@ -460,7 +460,7 @@ AsukaAI is licensed under the [Apache License 2.0](LICENSE). The models it downl
 
 - [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for speech recognition
 - [Smart Turn](https://github.com/pipecat-ai/smart-turn) for knowing when you're done talking
-- [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking
+- [Ollama](https://github.com/ollama/ollama) and [Gemma 4](https://ai.google.dev/gemma) for the thinking, in [MobiusDevelopment's uncensored version](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K)
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai for her voice (CC BY 4.0), run the way [KevinAHM's ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) does it (Apache 2.0)
 - The [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) from the University of Edinburgh, where the `jane` voice comes from (CC BY 4.0)
 - [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI, which read jane's lines in each mood once to make her moods (MIT)
