@@ -2,10 +2,10 @@ import re
 from typing import List, Optional, Tuple
 
 MOODS = ['happy', 'teasing', 'soft', 'annoyed', 'flustered']
-# A mood tag like [teasing] at the start of a sentence
-TAG = re.compile(r'\[([a-zA-Z]{1,12})\]\s*')
+# A mood tag like [teasing], or an action she made up like [pausing Spotify]
+TAG = re.compile(r'\[([^\[\]\n]{1,120})\]\s*')
 # The end of a reply that could still turn into a tag
-OPEN_TAG = re.compile(r'\[[a-zA-Z]{0,12}$')
+OPEN_TAG = re.compile(r'\[[^\[\]\n]{0,120}\Z')
 # Where a sentence starts, past the spaces
 STARTS = re.compile(r'(?:^|[.!?…]["\'”’)\]*]*\s+|\n)\s*')
 # The mood as a plain word like "Soft Hey, you okay?", which the voice reads out
