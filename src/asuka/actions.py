@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 import webbrowser
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote_plus
 
 import httpx
@@ -18,6 +18,9 @@ from asuka.utils import logging_config as lc
 from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
+
+# What they said last, the actions in it and what she answered
+Exchange = Tuple[str, List[Dict[str, Any]], str]
 
 ACTIONS = {
     'pause': 'pause the music or video that is playing',
@@ -80,7 +83,12 @@ COMMAND_PROMPT = (
     "the time, or use the word in another sense.\n\nActions:\n"
     + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
     '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES) +
-    '\n\n{routines}The user said: "{text}"')
+    '\n\n{known}The user said: "{text}"')
+# Goes in right before what they said, when it could be about the last thing
+FOLLOW_UP = ('Just before this the user said "{said}", these were the actions: {did}, and Asuka answered "{reply}". When they '
+             'say yes to something she offered to do on the computer, pick that action. When they want more of the same, or '
+             'the same for something else, pick the same action again. When they say no, only thank her or just talk, '
+             'leave the list empty.\n\n')
 COMMAND_SCHEMA = {
     'type': 'object',
     'properties': {'actions': {'type': 'array', 'maxItems': 5, 'items': {
@@ -109,6 +117,11 @@ SURE = {'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', r
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
                            r'playing|spotify|youtube|sound|it off)\b', re.I)}
+OFFER = re.compile(r"\b(want me to|should i|shall i|i (could|can)|let me|want (a|some)|need me to|like me to)\b", re.I)
+# The model takes the thanks in 'yes, thanks' for the end of it
+YES_THANKS = re.compile(r'^(\W*(?:yes|yeah|yep|yup|sure|ok|okay)\b.*)\b(?:thanks|thank you)\b', re.I)
+# Longer ones are about something else, or say all of it again
+FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
 # Names too vague to open or close anything by
@@ -136,7 +149,8 @@ WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
          "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
          "reminders, take a screenshot, show the desktop, lock the computer or put it to sleep, and save a few of "
-         "these as a routine with its own name. You only do these when they ask.")
+         "these as a routine with its own name. You never do these on your own. When one would clearly help with what "
+         "they just said, ask first, like \"Want me to dim the screen?\"")
 ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites, search the web, set', 'apps and games, set') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
@@ -261,11 +275,24 @@ def _to_level(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     return {**command, 'action': f'set_{name}'}
 
 
-def find_commands(chat: Chat, text: str, routines: Iterable[str] = ()) -> List[Dict[str, Any]]:
+def follows_up(text: str, before: Exchange) -> bool:
+    _, did, reply = before
+    return len(text.split()) <= FOLLOW_UP_WORDS and bool(did or OFFER.search(reply) and WORDS.search(reply))
+
+
+def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: Optional[Exchange] = None) -> List[Dict[str, Any]]:
     known = f"Their routines: {', '.join(routines)}\n\n" if routines else ''
-    prompt = COMMAND_PROMPT.replace('{routines}', known).replace('{text}', text.replace('"', "'"))
+    heard = text
+    if before:
+        said, did, reply = before
+        known += FOLLOW_UP.format(said=said.replace('"', "'"), did=json.dumps(did), reply=reply.replace('"', "'"))
+        # A yes has none of the words itself
+        heard = f'{said} {reply} {text}'
+        if OFFER.search(reply):
+            text = YES_THANKS.sub(r'\1please', text)
+    prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    return [_to_level(command, text) for command in answer['actions'] if _meant(command, text)]
+    return [_to_level(command, text) for command in answer['actions'] if _meant(command, heard)]
 
 
 def about() -> str:
@@ -312,6 +339,7 @@ class Actions:
         self.timers: List[Timer] = []
         self.routines: Dict[str, List[Dict[str, Any]]] = {}
         self._later: Optional[Callable[[], None]] = None
+        self._did: List[Dict[str, Any]] = []
         self._timers_lock = threading.Lock()
 
     def _initialize_control(self) -> Any:
@@ -353,14 +381,20 @@ class Actions:
         except OSError as e:
             logger.error(f'Failed to save her reminders and routines: {e}')
 
-    def do(self, chat: Chat, text: str) -> str:
-        if not WORDS.search(text) and not any(name in text.lower() for name in self.routines):
+    # The last thing they said and her answer come along while they're fresh, 'a bit more' is about those
+    def do(self, chat: Chat, text: str, last: Optional[Tuple[str, str]] = None) -> str:
+        before = (last[0], self._did, last[1]) if last else None
+        self._did = []
+        if before and not follows_up(text, before):
+            before = None
+        if not before and not WORDS.search(text) and not any(name in text.lower() for name in self.routines):
             return ''
         try:
-            commands = self._steps(find_commands(chat, text, self.routines))
+            commands = self._steps(find_commands(chat, text, self.routines, before))
         except json.JSONDecodeError as e:
             logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
+        self._did = commands
         # What comes after save_routine is for later
         saving = next((place for place, command in enumerate(commands) if command['action'] == 'save_routine'), len(commands))
         # Last, or 'close this' would close the app that just opened

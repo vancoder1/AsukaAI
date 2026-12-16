@@ -50,6 +50,8 @@ SHOWN = 'They showed you their screen'
 UNSEEN = "They asked you to look at their screen, but you can't see it"
 # Without this she says she already did it, or complains about being asked again
 SAY_DONE = 'say so in a few warm words like you did it right as they asked'
+# Seconds after her reply in which 'yes' or 'a bit more' is still about it
+FOLLOW_UP_GAP = 120
 # Room a screenshot takes in the context, measured on gemma
 IMAGE_TOKENS = 300
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
@@ -434,6 +436,14 @@ class AIModel:
                                              'num_predict': num_predict})
         return response.message.content
 
+    def _last_exchange(self) -> Optional[Tuple[str, str]]:
+        with self._lock:
+            last = self.history['messages'][-2:]
+        if len(last) < 2 or not last[-1]['time']:
+            return None
+        gap = datetime.datetime.now() - datetime.datetime.fromisoformat(last[-1]['time'])
+        return (last[0]['content'], last[1]['content']) if gap.total_seconds() < FOLLOW_UP_GAP else None
+
     def _act(self, input_text: str) -> Dict[str, str]:
         found = {}
         # Only taken off the list once she said it, in remember()
@@ -443,7 +453,7 @@ class AIModel:
         if not self.actions or not input_text.strip():
             return found
         try:
-            did = self.actions.do(self._command_chat, input_text)
+            did = self.actions.do(self._command_chat, input_text, self._last_exchange())
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to check what they asked for: {e}')
             return found
