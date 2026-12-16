@@ -12,6 +12,7 @@ if sys.platform == 'win32':
 else:
     import fcntl
 
+from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -120,7 +121,12 @@ def load(path: str) -> Dict[str, Any]:
         raise RuntimeError(f'Failed to read chat history {path}')
     if isinstance(history, dict) and 'facts' in history:
         # A hand edited file can be missing a part, that part starts out empty
-        return {**_empty(), **history}
+        history = {**_empty(), **history}
+        # She would copy an old [pausing Spotify]
+        for message in history['messages']:
+            if message['role'] == 'assistant':
+                message['content'] = mood_tags.TAG.sub('', message['content'])
+        return history
     # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
     # a .bak with the only full copy of the history from before that, so it never gets written over
     backup, number = f'{path}.bak', 1
