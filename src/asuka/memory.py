@@ -12,6 +12,7 @@ if sys.platform == 'win32':
 else:
     import fcntl
 
+from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
@@ -255,9 +256,12 @@ def chat_messages(history: Dict[str, Any]) -> List[Dict[str, str]]:
     messages = []
     previous = None
     for message in history['messages']:
-        note = time_note(message['time'], previous) + sensed_note(message.get('sensed', {})) if (
-            message['role'] == 'user') else ''
-        messages.append({'role': message['role'], 'content': note + message['content']})
+        if message['role'] == 'user':
+            content = time_note(message['time'], previous) + sensed_note(message.get('sensed', {})) + message['content']
+        else:
+            # She copies an action she once made up, like [pausing Spotify]
+            content = mood_tags.TAG.sub('', message['content'])
+        messages.append({'role': message['role'], 'content': content})
         previous = message['time']
     return messages
 

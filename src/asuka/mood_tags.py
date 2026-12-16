@@ -2,10 +2,12 @@ import re
 from typing import List, Optional, Tuple
 
 MOODS = ['happy', 'teasing', 'soft', 'annoyed', 'flustered']
-# A mood tag like [teasing] at the start of a sentence
-TAG = re.compile(r'\[([a-zA-Z]{1,12})\]\s*')
-# The end of a reply that could still turn into a tag
-OPEN_TAG = re.compile(r'\[[a-zA-Z]{0,12}$')
+# Where an action she made up starts, a bracket inside a sentence can be real
+NEW_SENTENCE = r'(?:^|(?<=[\n\]])|(?<=[.!?…"”\]\s]\s))'
+# A mood tag like [teasing], or an action she made up like [pausing Spotify]
+TAG = re.compile(rf'(?:\[(?=[a-zA-Z]{{1,12}}\])|{NEW_SENTENCE}\[)([^\[\]\n]{{1,200}})\]\s*')
+# The end of a reply that could still turn into one of those
+OPEN_TAG = re.compile(rf'(?:\[[a-zA-Z]{{0,12}}|{NEW_SENTENCE}\[[^\[\]\n]{{0,200}})\Z')
 # Where a sentence starts, past the spaces
 STARTS = re.compile(r'(?:^|[.!?…]["\'”’)\]*]*\s+|\n)\s*')
 # The mood as a plain word like "Soft Hey, you okay?", which the voice reads out
@@ -62,6 +64,11 @@ def _mood_words(text: str) -> List[Tuple[int, int, str]]:
 def is_mood_word(text: str) -> bool:
     found = WORD.fullmatch(TAG.sub('', text).strip())
     return bool(found) and found.group(2).lower() in MOODS and not found.group(7)
+
+
+# What comes next still belongs to the mood word or the tag at the end
+def is_unfinished(text: str) -> bool:
+    return is_mood_word(text) or bool(OPEN_TAG.search(text))
 
 
 def strip(text: str) -> str:

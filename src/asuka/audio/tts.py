@@ -80,7 +80,7 @@ def _sentences(pieces: Iterable[str]) -> Iterator[str]:
         while True:
             end = SENTENCE_END.search(text, searched)
             # "Soft. Hey" stays one sentence, so the mood is used and not read out
-            if end and mood_tags.is_mood_word(text[:end.end()]):
+            if end and mood_tags.is_unfinished(text[:end.end()]):
                 searched = end.end()
                 continue
             if end:
