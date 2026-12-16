@@ -170,8 +170,9 @@ def lock(path: str) -> Optional[IO[str]]:
 
 # Her memory of one session with the old copies of it, the path comes without .json
 def forget(session: str) -> None:
-    for path in glob.glob(f'{glob.escape(session)}.json*') + glob.glob(f'{glob.escape(session)}.forget'):
-        os.remove(path)
+    for ending in ('.json*', '.actions.json*', '.forget'):
+        for path in glob.glob(glob.escape(session) + ending):
+            os.remove(path)
 
 
 def forget_if_asked(session: str) -> None:

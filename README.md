@@ -370,7 +370,7 @@ Ask her the way you'd ask a friend sitting at your computer, and she does it and
 - **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
 - **Apps, games and websites**: "Open Spotify", "start Elden Ring", "open my downloads", "go to reddit", "close Chrome". Closing is the same as clicking the X, so an app with unsaved work still asks.
 - **Searching**: "Google how to boil an egg", "search YouTube for lofi".
-- **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept only while she runs.
+- **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept when you close her, and one that was due in the meantime she tells you on her next start.
 - **The computer**: "Take a screenshot" (saved in Pictures, Screenshots), "show the desktop", "lock my computer", "put the PC to sleep". Locking and sleeping wait until she's done talking.
 
 Only messages with words like these are checked for a command, with a quick extra question to the model, so normal talk isn't any slower. She can't shut down or restart the computer, a misheard word would cost too much.
@@ -383,7 +383,7 @@ How much she can do depends on the system:
 
 ## 🧠 Memory
 
-- Her memory is in `data/chats/asuka_session.json` and gets saved after every reply.
+- Her memory is in `data/chats/asuka_session.json` and gets saved after every reply. Your timers and reminders are next to it in `asuka_session.actions.json`.
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.

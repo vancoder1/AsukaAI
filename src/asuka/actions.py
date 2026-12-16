@@ -12,6 +12,7 @@ from urllib.parse import quote_plus
 import httpx
 import mss
 
+from asuka import memory
 from asuka.memory import Chat
 from asuka.utils import logging_config as lc
 from asuka.utils import offline
@@ -114,6 +115,8 @@ FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Docu
            'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
 # Steps of 10% feel like one press of the volume keys, only bigger
 STEP = 10
+# Seconds after which one that went off counts as late, like after the computer slept
+LATE = 60
 NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
            'ten': 10, 'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16,
            'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
@@ -260,11 +263,13 @@ class Timer:
         self.length = length
         self.thread: Optional[threading.Timer] = None
 
-    def done_text(self) -> str:
+    def done_text(self, now: datetime.datetime) -> str:
+        late = (now - self.due).total_seconds() > LATE
+        meant = f', it was meant for {clock_text(self.due, now)}' if late else ''
         if self.reminder:
-            return f'Reminder: {self.what}' if self.what else 'A reminder is due now'
+            return (f'Reminder: {self.what}' if self.what else 'A reminder is due now') + meant
         name = f' for {self.what}' if self.what else ''
-        return f'The {length_text(self.length, True)} timer{name} just went off'
+        return f"The {length_text(self.length, True)} timer{name} {'is over' if late else 'just went off'}{meant}"
 
     def left_text(self, now: datetime.datetime) -> str:
         if self.reminder:
@@ -274,8 +279,9 @@ class Timer:
 
 
 class Actions:
-    def __init__(self, on_alarm: Callable[[str], None]):
+    def __init__(self, on_alarm: Callable[[str], None], path: str):
         self.on_alarm = on_alarm
+        self.path = path
         self.control = self._initialize_control()
         self.timers: List[Timer] = []
         self._later: Optional[Callable[[], None]] = None
@@ -291,6 +297,32 @@ class Actions:
         # The list of apps takes a few seconds, so it's read before anyone asks
         threading.Thread(target=control.apps, daemon=True).start()
         return control
+
+    # The ones from before she closed, once she's ready to say the late ones
+    def start(self) -> None:
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, encoding='utf-8') as file:
+                saved = json.load(file)['timers']
+            timers = [Timer(one['what'], datetime.datetime.fromisoformat(one['due']), one['reminder'], one['length'])
+                      for one in saved]
+        except (ValueError, KeyError, TypeError) as e:
+            logger.error(f'Failed to read her reminders {self.path}: {e}')
+            raise RuntimeError(f'Failed to read her reminders {self.path}')
+        with self._timers_lock:
+            self.timers += timers
+            for timer in timers:
+                self._wait_for(timer)
+
+    def _save(self) -> None:
+        timers = [{'what': timer.what, 'due': timer.due.isoformat(), 'reminder': timer.reminder, 'length': timer.length}
+                  for timer in self.timers]
+        try:
+            memory.save(self.path, {'timers': timers})
+        # They still work until she closes
+        except OSError as e:
+            logger.error(f'Failed to save her timers and reminders: {e}')
 
     def do(self, chat: Chat, text: str) -> str:
         if not WORDS.search(text):
@@ -446,6 +478,7 @@ class Actions:
         with self._timers_lock:
             self.timers.append(timer)
             self._wait_for(timer)
+            self._save()
         if reminder:
             return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
         name = f' for {what}' if what else ''
@@ -466,8 +499,10 @@ class Actions:
                 self._wait_for(timer)
                 return
             self.timers.remove(timer)
-        logger.info(f'Alarm: {timer.done_text()}')
-        self.on_alarm(timer.done_text())
+            self._save()
+        text = timer.done_text(datetime.datetime.now())
+        logger.info(f'Alarm: {text}')
+        self.on_alarm(text)
 
     def _timer(self, what: str, when: str, level: Optional[int]) -> str:
         return self._set_timer(what, when, False)
@@ -485,6 +520,7 @@ class Actions:
             for timer in cancelled:
                 timer.thread.cancel()
                 self.timers.remove(timer)
+            self._save()
         if not cancelled and name:
             return f'They asked you to cancel the {name} timer, but there is none'
         if not cancelled:
