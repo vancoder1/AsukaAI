@@ -121,12 +121,7 @@ def load(path: str) -> Dict[str, Any]:
         raise RuntimeError(f'Failed to read chat history {path}')
     if isinstance(history, dict) and 'facts' in history:
         # A hand edited file can be missing a part, that part starts out empty
-        history = {**_empty(), **history}
-        # She would copy an old [pausing Spotify]
-        for message in history['messages']:
-            if message['role'] == 'assistant':
-                message['content'] = mood_tags.TAG.sub('', message['content'])
-        return history
+        return {**_empty(), **history}
     # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
     # a .bak with the only full copy of the history from before that, so it never gets written over
     backup, number = f'{path}.bak', 1
@@ -261,9 +256,12 @@ def chat_messages(history: Dict[str, Any]) -> List[Dict[str, str]]:
     messages = []
     previous = None
     for message in history['messages']:
-        note = time_note(message['time'], previous) + sensed_note(message.get('sensed', {})) if (
-            message['role'] == 'user') else ''
-        messages.append({'role': message['role'], 'content': note + message['content']})
+        if message['role'] == 'user':
+            content = time_note(message['time'], previous) + sensed_note(message.get('sensed', {})) + message['content']
+        else:
+            # She copies an action she once made up, like [pausing Spotify]
+            content = mood_tags.TAG.sub('', message['content'])
+        messages.append({'role': message['role'], 'content': content})
         previous = message['time']
     return messages
 
