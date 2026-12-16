@@ -588,7 +588,8 @@ class Actions:
         with self._timers_lock:
             self.routines[name] = steps
             self._save()
-        return f"You saved the routine {name}, when they say it you'll do this: {', '.join(map(_step_text, steps))}"
+        return (f"You saved their new routine, so from now on {name} means: {', '.join(map(_step_text, steps))}. You have "
+                "not done any of it yet")
 
     # Only for one she doesn't know, the others turn into their steps
     def _routine(self, what: str, when: str, level: Optional[int]) -> str:
@@ -601,7 +602,7 @@ class Actions:
         with self._timers_lock:
             del self.routines[name]
             self._save()
-        return f'You forgot the routine {name}'
+        return f'You deleted the routine {name}'
 
     def _routines(self, what: str, when: str, level: Optional[int]) -> str:
         if not self.routines:
