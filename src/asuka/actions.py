@@ -277,7 +277,7 @@ def _to_level(command: Dict[str, Any], text: str) -> Dict[str, Any]:
 
 def follows_up(text: str, before: Exchange) -> bool:
     _, did, reply = before
-    return len(text.split()) <= FOLLOW_UP_WORDS and bool(did or OFFER.search(reply) and WORDS.search(reply))
+    return 0 < len(text.split()) <= FOLLOW_UP_WORDS and bool(did or OFFER.search(reply) and WORDS.search(reply))
 
 
 def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: Optional[Exchange] = None) -> List[Dict[str, Any]]:

@@ -450,7 +450,7 @@ class AIModel:
         with self._alarms_lock:
             if self._alarms:
                 found['alarm'] = '. '.join(self._alarms)
-        if not self.actions or not input_text.strip():
+        if not self.actions:
             return found
         try:
             did = self.actions.do(self._command_chat, input_text, self._last_exchange())
