@@ -23,10 +23,10 @@ FULLSCREEN = {2, 3, 4}
 FLYING_FPS, BUSY_FPS, CALM_FPS, ASLEEP_FPS = 60, 30, 20, 10
 # Pixels the cursor can slip before a click turns into dragging
 CLICK_SLOP = 5
-# Seconds the cursor has to rest before she looks around on her own
-BORED = 4.0
 # Pixels of the drawing away where she looks all the way to the side
 FAR = 500
+# Less than this is the cursor shaking in your hand, in pixels of the drawing
+STROKE = 3.0
 # Hops this high still fit in the window, above that the whole window moves
 HOP_ROOM = 100.0
 
@@ -35,13 +35,15 @@ shell32 = ctypes.WinDLL('shell32')
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 
 
 class PetWindow:
     def __init__(self, size: int, place_file: str):
         self.place_file = place_file
         self.body = motion.Motion()
-        self._message = ('asleep', 'neutral', 0.0)
+        self._message = ('asleep', 'neutral', 0.0, False)
         self._closed = threading.Event()
         # Where on the window she got grabbed and where the cursor was then
         self._grabbed: Optional[Tuple[float, float, int, int]] = None
@@ -50,7 +52,7 @@ class PetWindow:
         self._checked_at = 0.0
         self._placed: Optional[Tuple[int, int]] = None
         self._cursor = (0, 0)
-        self._cursor_moved_at = 0.0
+        self._in_front: Optional[int] = None
         self.window = self._initialize_window(size)
         self.painter = painter.Painter(moderngl.create_context())
 
@@ -108,8 +110,8 @@ class PetWindow:
 
     def _listen(self) -> None:
         for line in sys.stdin:
-            state, mood, voice = line.split()
-            self._message = state, mood, float(voice)
+            state, mood, voice, sound = line.split()
+            self._message = state, mood, float(voice), sound == 'music'
         # The pipe closes with her process, even when that one crashes
         self._closed.set()
 
@@ -123,7 +125,7 @@ class PetWindow:
             if self.body.held:
                 self._drop()
             else:
-                self.body.poke()
+                self.body.poke(*self._on_drawing(*self._cursor))
 
     def _drop(self) -> None:
         dropped_at = self.y
@@ -135,15 +137,18 @@ class PetWindow:
     def _follow_cursor(self, seconds: float) -> None:
         point = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(point))
-        if (point.x, point.y) != self._cursor:
-            self._cursor = point.x, point.y
-            self._cursor_moved_at = self.body.time
+        moved_x, moved_y = (point.x - self._cursor[0]) / self.scale, (point.y - self._cursor[1]) / self.scale
+        self._cursor = point.x, point.y
         sideways = self._drag(seconds) if self._grabbed else 0.0
         self.body.sideways += (sideways - self.body.sideways) * min(1.0, seconds * 12)
-        x, y = self._on_drawing(point.x, point.y)
-        bored = self.body.time - self._cursor_moved_at > BORED
-        self.body.cursor = None if bored else (math.tanh((x - painter.FACE[0]) / FAR),
-                                               math.tanh((y - painter.FACE[1]) / FAR))
+        self.body.mind.cursor = self._from_her_eyes(point.x, point.y)
+        if (not self._grabbed and math.hypot(moved_x, moved_y) > STROKE and self._over_her()
+                and self._on_drawing(point.x, point.y)[1] < motion.SHOULDERS):
+            self.body.stroke(moved_x, moved_y)
+
+    def _from_her_eyes(self, x: float, y: float) -> Tuple[float, float]:
+        x, y = self._on_drawing(x, y)
+        return math.tanh((x - painter.FACE[0]) / FAR), math.tanh((y - painter.FACE[1]) / FAR)
 
     def _drag(self, seconds: float) -> float:
         grab_x, grab_y, start_x, start_y = self._grabbed
@@ -160,13 +165,15 @@ class PetWindow:
     def _on_drawing(self, x: float, y: float) -> Tuple[float, float]:
         return (x - self.x) / self.scale + painter.VIEW_LEFT, (y - self.y) / self.scale + painter.VIEW_TOP
 
-    # Clicks next to her go to whatever is behind
-    def _let_clicks_through(self) -> None:
+    def _over_her(self) -> bool:
         x, y = self._on_drawing(*self._cursor)
         y += min(self.body.height, HOP_ROOM)
-        on_her = (0 <= x < painter.ART and 0 <= y < painter.ART
-                  and self.painter.mask[int(y) * painter.MASK // painter.ART, int(x) * painter.MASK // painter.ART])
-        through = not (on_her or self._grabbed)
+        return (0 <= x < painter.ART and 0 <= y < painter.ART
+                and self.painter.mask[int(y) * painter.MASK // painter.ART, int(x) * painter.MASK // painter.ART])
+
+    # Clicks next to her go to whatever is behind
+    def _let_clicks_through(self) -> None:
+        through = not (self._over_her() or self._grabbed)
         if through != self._through:
             self._through = through
             glfw.set_window_attrib(self.window, glfw.MOUSE_PASSTHROUGH, through)
@@ -178,12 +185,24 @@ class PetWindow:
         # The taskbar or the resolution can change while she stands there
         if not self.body.held and not self.body.height:
             self._stand_on(self._monitor_at(self.x + self.width / 2))
+        self._look_at_window()
         state = ctypes.c_int()
         shell32.SHQueryUserNotificationState(ctypes.byref(state))
         hidden = state.value in FULLSCREEN
         if hidden != self._hidden:
             self._hidden = hidden
             (glfw.hide_window if hidden else glfw.show_window)(self.window)
+
+    # Only where it is, not what it is
+    def _look_at_window(self) -> None:
+        handle = user32.GetForegroundWindow()
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(handle, ctypes.byref(rect)):
+            return
+        self.body.mind.window = self._from_her_eyes((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
+        if handle != self._in_front:
+            self._in_front = handle
+            self.body.mind.noticed()
 
     def _wait(self, last: float) -> None:
         if self._hidden:
@@ -196,10 +215,9 @@ class PetWindow:
     def _fps(self) -> int:
         if self._grabbed or self.body.height:
             return FLYING_FPS
-        if self.body.state == 'asleep':
+        if self.body.mind.sleeping:
             return ASLEEP_FPS
-        watching = self.body.time - self._cursor_moved_at < 1
-        return BUSY_FPS if watching or self.body.state != 'listening' else CALM_FPS
+        return BUSY_FPS if self.body.mind.lively else CALM_FPS
 
     def _draw(self) -> None:
         if not self.body.held:

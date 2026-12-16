@@ -56,10 +56,12 @@ class Pet:
 
     def _line(self) -> str:
         tts = self.manager.tts if self.manager else None
+        senses = self.manager.senses if self.manager else None
+        sound = 'music' if senses and senses.hears_music() else 'quiet'
         state = self._read_state()
         if state == 'speaking' and tts:
-            return f'{state} {tts.mood} {tts.level:.3f}\n'
-        return f'{state} neutral 0\n'
+            return f'{state} {tts.mood} {tts.level:.3f} {sound}\n'
+        return f'{state} neutral 0 {sound}\n'
 
     def _read_state(self) -> str:
         status = console.status
