@@ -15,10 +15,15 @@ import mss
 
 from asuka import memory
 from asuka.memory import Chat
+from asuka.utils import config
 from asuka.utils import logging_config as lc
 from asuka.utils import offline
+from asuka.utils import weather
+from asuka.utils import web
 
 logger = lc.configure_logger(__name__)
+
+CITY = config.get('senses.city')
 
 # What they said last, the actions in it and what she answered
 Exchange = Tuple[str, List[Dict[str, Any]], str]
@@ -37,7 +42,10 @@ ACTIONS = {
     'unmute': 'unmute the sound',
     'open': 'open an app, game, folder or website (its name in what)',
     'close': 'close an app or game (its name in what)',
-    'search': 'search the web (the search words in what)',
+    'look_up': 'find out something online and tell them, like news, prices, scores, release dates or anything they want looked '
+               'up (the full question in what)',
+    'forecast': 'tell them the weather of a later day or another city (the city in what if they name one, the day in when)',
+    'search': 'open a web search in their browser (the search words in what)',
     'search_youtube': 'search YouTube without playing anything (the search words in what)',
     'timer': 'start a timer (how long in when, a name for it in what)',
     'reminder': 'remind them of something later (what to remind in what, the time or delay in when)',
@@ -73,11 +81,16 @@ EXAMPLES = [
     ('remind me of your favorite movie',),
     ('turn it up to 70', {'action': 'set_volume', 'level': 70}),
     ('the movie was way too loud',),
+    ("stop it, you're so mean",),
+    ('turn the heating up, I am cold',),
     ('open Word, dim the screen and set a timer for 5 minutes', {'action': 'open', 'what': 'Word'},
      {'action': 'brightness_down'}, {'action': 'timer', 'when': '5 minutes'}),
     ('when I say nap time, mute the sound and lock the screen', {'action': 'save_routine', 'what': 'nap time'},
      {'action': 'mute'}, {'action': 'lock'}),
     ('open Maps and put it on the right', {'action': 'open', 'what': 'Maps'}, {'action': 'right', 'what': 'Maps'}),
+    ('did the new Zelda get a release date?', {'action': 'look_up', 'what': 'release date of the new Zelda'}),
+    ('is it going to rain on friday', {'action': 'forecast', 'when': 'friday'}),
+    ('how warm is it in Rome', {'action': 'forecast', 'what': 'Rome'}),
     ('want to play chess with me?',),
 ]
 
@@ -116,16 +129,24 @@ COMMAND_SCHEMA = {
     }}},
     'required': ['actions'],
 }
+LOOK_UP = (r"look (it |that |this )?up|find out|(look|check) online|google|news|headlines?|price|costs?|"
+           r"how much (is|are|does|do)|score|who won|did \w+( \w+)? win|release date|(come|comes|coming) out|latest")
+FORECAST = (r"forecast|(will|going to|gonna) (it )?(rain|snow)|umbrella|"
+            r"(weather|cold|hot|warm)\b.*\b(tomorrow|tonight|weekend|week|\w+day|in \w+)")
 # Only what gets past this goes to the model, so plain chat isn't any slower
 WORDS = re.compile(
     r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
-    r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
+    rf"fire up|run|go to|close|quit|exit|kill|shut|search|youtube|timers?|remind|reminder|alarms?|{LOOK_UP}|{FORECAST}|"
     r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
-    r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|maximize|full ?screen|(left|right) (side|half)|(on|to) the (left|right)|side by side|switch|in front|to the front|bring (up|back)|brightness|brighter|darker|dimmer)\b", re.I)
+    r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|"
+    r"screenshot|desktop|minimize|maximize|full ?screen|(left|right) (side|half)|(on|to) the (left|right)|"
+    r"side by side|switch|in front|to the front|bring (up|back)|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
-SURE = {'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
+SURE = {'look_up': re.compile(rf'\b({LOOK_UP})\b', re.I),
+        'forecast': re.compile(rf'\b({FORECAST})\b', re.I),
+        'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
         'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
@@ -141,6 +162,13 @@ EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
+# Only what she found goes into the chat, the pages themselves would fill it up
+ANSWER_PROMPT = ('{found}\n\nAnswer the question in one or two short sentences, only from what is above and never from '
+                 'memory. The newest wins when they disagree. Say the names, dates and numbers, but not where they are from. '
+                 'Only a direct answer counts, a headline that is only related does not. When there is none, the answer is '
+                 'unknown.\n\nQuestion: {question}')
+ANSWER_SCHEMA = {'type': 'object', 'properties': {'answer': {'type': 'string'}}, 'required': ['answer']}
+UNKNOWN = re.compile(r'\bunknown\b|\bnot (state|specif|mention|say)|provided text', re.I)
 # What they call the music that was already on
 MUSIC = {'', 'music', 'the music', 'my music', 'some music'}
 # Without 'the' in front, 'close the game' means whatever is in front
@@ -165,10 +193,12 @@ WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
          "volume and the screen brightness, open and close apps, games and websites, "
          + ('move windows around, ' if 'front' in ACTIONS else '') +
-         "search the web, set timers and reminders, take a screenshot, show the desktop, lock the computer or put it to "
-         "sleep, and save a few of these as a routine with its own name. You never do these on your own. When one would "
-         "clearly help with what they just said, ask first, like \"Want me to dim the screen?\"")
-ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games').replace(' search the web,', '') +
+         "search the web, look things up and check the forecast, set timers and reminders, take a screenshot, show the "
+         "desktop, lock the computer or put it to sleep, and save a few of these as a routine with its own name. You never "
+         "do these on your own. When one would clearly help with what they just said, ask first, like \"Want me to dim the "
+         "screen?\"")
+ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
+                 .replace(' search the web, look things up and check the forecast,', '') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
 
@@ -327,6 +357,21 @@ def _step_text(step: Dict[str, Any]) -> str:
     return ' '.join(str(part) for part in parts if part not in ('', None))
 
 
+# The days they asked about, from a list that starts today
+def _wanted_days(days: List[str], when: str) -> List[str]:
+    when = when.lower()
+    named = [day for day in days if day.split()[0].lower() in when]
+    if 'weekend' in when:
+        named = [day for day in days if day.startswith(('Saturday', 'Sunday'))]
+    if 'tomorrow' in when:
+        named = [f'tomorrow, {days[1]}']
+    if re.search(r'\b(today|tonight|now)\b', when):
+        named = [f'today, {days[0]}']
+    if 'week' in when and not named:
+        return days
+    return named or days[:3]
+
+
 # The window in front, not an app by its name
 def _is_this(what: str) -> bool:
     return what.lower().removeprefix('the ') in THIS
@@ -373,6 +418,7 @@ class Actions:
         self.routines: Dict[str, List[Dict[str, Any]]] = {}
         self._later: Optional[Callable[[], None]] = None
         self._did: List[Dict[str, Any]] = []
+        self._chat: Optional[Chat] = None
         self._timers_lock = threading.Lock()
 
     def _initialize_control(self) -> Any:
@@ -418,6 +464,7 @@ class Actions:
     def do(self, chat: Chat, text: str, last: Optional[Tuple[str, str]] = None) -> str:
         before = (last[0], self._did, last[1]) if last else None
         self._did = []
+        self._chat = chat
         if before and not follows_up(text, before):
             before = None
         if not before and not WORDS.search(text) and not any(name in text.lower() for name in self.routines):
@@ -593,7 +640,39 @@ class Actions:
     def _right(self, what: str, when: str, level: Optional[int]) -> str:
         return self._arrange(what, 'right', 'You put {} on the right for them')
 
+    def _look_up(self, what: str, when: str, level: Optional[int]) -> str:
+        if offline.active:
+            return self._cant(f'look up {what}')
+        found = web.read_up(what)
+        prompt = ANSWER_PROMPT.replace('{question}', what).replace('{found}', found)
+        try:
+            answer = json.loads(self._chat(prompt, ANSWER_SCHEMA, 200))['answer'].strip() if found else ''
+        except json.JSONDecodeError as e:
+            logger.error(f'Failed to read what she found: {e}')
+            answer = ''
+        if not answer or UNKNOWN.search(answer):
+            return f"They asked you to look up {what}, but you couldn't find it, offer to open a search in their browser"
+        # Headlines can't end her note or start a new one
+        return f"You looked up {what} and found this: {answer.translate(str.maketrans('[]', '()')).rstrip('.')}"
+
+    def _forecast(self, what: str, when: str, level: Optional[int]) -> str:
+        if offline.active:
+            return self._cant('check the forecast')
+        try:
+            place = weather.find_city(what) if what else weather.remembered(CITY)
+            if not place and not what:
+                return "They asked you for the forecast, but you don't know what city they're in, ask them"
+            days = weather.forecast(place) if place else []
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            logger.error(f'Failed to check the forecast: {e}')
+            days = []
+        if not days:
+            return f"They asked you for the forecast{f' in {what}' if what else ''}, but you couldn't find it"
+        return f"You checked the forecast for {weather.place_name(place)}: {'; '.join(_wanted_days(days, when))}"
+
     def _search(self, what: str, when: str, level: Optional[int]) -> str:
+        if what.lower().removeprefix('a ') in VAGUE:
+            return ''
         if offline.active:
             return self._cant(f'search the web for {what}')
         webbrowser.open(f'https://www.google.com/search?q={quote_plus(what)}')
