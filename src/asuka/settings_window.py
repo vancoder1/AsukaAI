@@ -143,7 +143,7 @@ class SettingsWindow:
                                         'A line or two about you, like your name')
         self.forget_button = self._add_action(
             tab, 'Her memory', 'Forget everything', 'What she knows about you, her diary and your chats', _forget,
-            'She forgets everything about you and all your talks, old copies too. There is no way back. Memories from --session stay.')
+            'She forgets everything about you, all your talks, reminders and routines, old copies too. There is no way back. Memories from --session stay.')
         self.logs_button = self._add_action(
             tab, 'Logs', 'Delete the logs', 'They have everything you said to her', _delete_logs,
             'This deletes every log she kept. Her memory stays.')

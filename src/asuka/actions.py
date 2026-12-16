@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 import webbrowser
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 from urllib.parse import quote_plus
 
 import httpx
@@ -21,7 +21,7 @@ logger = lc.configure_logger(__name__)
 
 ACTIONS = {
     'pause': 'pause the music or video that is playing',
-    'play': 'resume playing, or play a song, artist or video they name (put it in what)',
+    'play': 'resume playing, or play a song, artist or video they name, on YouTube too (its name in what)',
     'next': 'skip to the next song',
     'previous': 'go back to the previous song',
     'volume_up': 'make the sound louder',
@@ -44,6 +44,10 @@ ACTIONS = {
     'brightness_up': 'make the screen brighter',
     'brightness_down': 'make the screen darker',
     'set_brightness': 'set the screen brightness to a number (put it in level)',
+    'save_routine': 'remember what to do when they say a name from now on (the name in what), followed by the actions it does',
+    'routine': 'start a routine they saved before (its name in what)',
+    'delete_routine': 'forget a routine they saved (its name in what)',
+    'routines': 'tell them what routines they have or what one does',
 }
 EXAMPLES = [
     ('could you pause it', {'action': 'pause'}),
@@ -57,6 +61,8 @@ EXAMPLES = [
     ('the movie was way too loud',),
     ('open Word, dim the screen and set a timer for 5 minutes', {'action': 'open', 'what': 'Word'},
      {'action': 'brightness_down'}, {'action': 'timer', 'when': '5 minutes'}),
+    ('when I say nap time, mute the sound and lock the screen', {'action': 'save_routine', 'what': 'nap time'},
+     {'action': 'mute'}, {'action': 'lock'}),
     ('want to play chess with me?',),
 ]
 
@@ -74,7 +80,7 @@ COMMAND_PROMPT = (
     "the time, or use the word in another sense.\n\nActions:\n"
     + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
     '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES) +
-    '\n\nThe user said: "{text}"')
+    '\n\n{routines}The user said: "{text}"')
 COMMAND_SCHEMA = {
     'type': 'object',
     'properties': {'actions': {'type': 'array', 'maxItems': 5, 'items': {
@@ -96,9 +102,10 @@ WORDS = re.compile(
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
     r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
-    r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
+    r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
-SURE = {'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
+SURE = {'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
+        'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
                            r'playing|spotify|youtube|sound|it off)\b', re.I)}
@@ -120,7 +127,7 @@ LATE = 60
 NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
            'ten': 10, 'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16,
            'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
-           'sixty': 60, 'ninety': 90}
+           'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90}
 UNITS = {'h': 3600, 'm': 60, 's': 1}
 LENGTH = re.compile(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
 CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
@@ -128,8 +135,8 @@ CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
          "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
-         "reminders, take a screenshot, show the desktop, and lock the computer or put it to sleep. You only do "
-         "these when they ask.")
+         "reminders, take a screenshot, show the desktop, lock the computer or put it to sleep, and save a few of "
+         "these as a routine with its own name. You only do these when they ask.")
 ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites, search the web, set', 'apps and games, set') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
@@ -246,13 +253,32 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
-def find_commands(chat: Chat, text: str) -> List[Dict[str, Any]]:
-    answer = json.loads(chat(COMMAND_PROMPT.replace('{text}', text.replace('"', "'")), COMMAND_SCHEMA, 400))
-    return [command for command in answer['actions'] if _meant(command, text)]
+# The model calls 'turn the brightness up to 80' brightness_up with level 80
+def _to_level(command: Dict[str, Any], text: str) -> Dict[str, Any]:
+    name = re.sub('_(up|down)$', '', command['action'])
+    if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
+        return command
+    return {**command, 'action': f'set_{name}'}
+
+
+def find_commands(chat: Chat, text: str, routines: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    known = f"Their routines: {', '.join(routines)}\n\n" if routines else ''
+    prompt = COMMAND_PROMPT.replace('{routines}', known).replace('{text}', text.replace('"', "'"))
+    answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
+    return [_to_level(command, text) for command in answer['actions'] if _meant(command, text)]
 
 
 def about() -> str:
     return ABOUT_OFFLINE if offline.active else ABOUT
+
+
+def _routine_name(what: str) -> str:
+    return re.sub(r'\b(the|my|a|routine)\b|[^\w\s]', '', what.lower()).strip()
+
+
+def _step_text(step: Dict[str, Any]) -> str:
+    parts = (step['action'].replace('_', ' '), step['what'], step['level'], step['when'])
+    return ' '.join(str(part) for part in parts if part not in ('', None))
 
 
 class Timer:
@@ -284,6 +310,7 @@ class Actions:
         self.path = path
         self.control = self._initialize_control()
         self.timers: List[Timer] = []
+        self.routines: Dict[str, List[Dict[str, Any]]] = {}
         self._later: Optional[Callable[[], None]] = None
         self._timers_lock = threading.Lock()
 
@@ -304,13 +331,15 @@ class Actions:
             return
         try:
             with open(self.path, encoding='utf-8') as file:
-                saved = json.load(file)['timers']
+                saved = json.load(file)
+            routines = dict(saved.get('routines', {}))
             timers = [Timer(one['what'], datetime.datetime.fromisoformat(one['due']), one['reminder'], one['length'])
-                      for one in saved]
-        except (ValueError, KeyError, TypeError) as e:
-            logger.error(f'Failed to read her reminders {self.path}: {e}')
-            raise RuntimeError(f'Failed to read her reminders {self.path}')
+                      for one in saved['timers']]
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            logger.error(f'Failed to read her reminders and routines {self.path}: {e}')
+            raise RuntimeError(f'Failed to read her reminders and routines {self.path}')
         with self._timers_lock:
+            self.routines = routines
             self.timers += timers
             for timer in timers:
                 self._wait_for(timer)
@@ -319,26 +348,41 @@ class Actions:
         timers = [{'what': timer.what, 'due': timer.due.isoformat(), 'reminder': timer.reminder, 'length': timer.length}
                   for timer in self.timers]
         try:
-            memory.save(self.path, {'timers': timers})
+            memory.save(self.path, {'timers': timers, 'routines': self.routines})
         # They still work until she closes
         except OSError as e:
-            logger.error(f'Failed to save her timers and reminders: {e}')
+            logger.error(f'Failed to save her reminders and routines: {e}')
 
     def do(self, chat: Chat, text: str) -> str:
-        if not WORDS.search(text):
+        if not WORDS.search(text) and not any(name in text.lower() for name in self.routines):
             return ''
         try:
-            commands = find_commands(chat, text)
+            commands = self._steps(find_commands(chat, text, self.routines))
         except json.JSONDecodeError as e:
             logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
+        # What comes after save_routine is for later
+        saving = next((place for place, command in enumerate(commands) if command['action'] == 'save_routine'), len(commands))
         # Last, or 'close this' would close the app that just opened
-        commands.sort(key=lambda command: command['action'] == 'open')
-        done = [note for note in map(self._do, commands) if note]
+        now = sorted(commands[:saving], key=lambda command: command['action'] == 'open')
+        done = [note for note in map(self._do, now) if note]
+        if commands[saving:]:
+            done.append(self._save_routine(commands[saving]['what'], commands[saving + 1:]))
         # Next to things that worked she keeps quiet about the one that didn't
         if any(not note.startswith('They asked') for note in done):
             done = [f'{note}, so tell them that' if note.startswith('They asked you to') else note for note in done]
         return '. '.join(done)
+
+    def _routine_named(self, what: str) -> Optional[str]:
+        name = _routine_name(what)
+        return name if name in self.routines else best_match(name, list(self.routines))
+
+    def _steps(self, commands: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        steps = []
+        for command in commands:
+            name = self._routine_named(command['what']) if command['action'] == 'routine' else None
+            steps += self.routines[name] if name else [command]
+        return steps
 
     def _do(self, command: Dict[str, Any]) -> str:
         action, what, when, level = (command[key] for key in ('action', 'what', 'when', 'level'))
@@ -534,6 +578,40 @@ class Actions:
         if not left:
             return 'They have no timers or reminders set'
         return f"They have {', '.join(left)}"
+
+    def _save_routine(self, what: str, steps: List[Dict[str, Any]]) -> str:
+        name = _routine_name(what)
+        # One she doesn't know can't be a step
+        steps = [step for step in steps if step['action'] not in ('routine', 'save_routine')]
+        if not name or not steps:
+            return f"They want to save a routine, but you missed {'what it should do' if name else 'its name'}, ask them"
+        with self._timers_lock:
+            self.routines[name] = steps
+            self._save()
+        return (f"You saved their new routine, so from now on {name} means: {', '.join(map(_step_text, steps))}. You have "
+                "not done any of it yet")
+
+    # Only for one she doesn't know, the others turn into their steps
+    def _routine(self, what: str, when: str, level: Optional[int]) -> str:
+        return f"They asked you to start the routine {what}, but you don't know it, ask them what it should do"
+
+    def _delete_routine(self, what: str, when: str, level: Optional[int]) -> str:
+        name = _routine_name(what)
+        close = [name] if name in self.routines else [one for one in self.routines if best_match(name, [one])]
+        if not close:
+            return f"They asked you to forget the routine {what}, but you don't have it"
+        if len(close) > 1:
+            return f"They asked you to forget a routine, but it could be {' or '.join(close)}, ask them which"
+        with self._timers_lock:
+            del self.routines[close[0]]
+            self._save()
+        return f'You deleted the routine {close[0]}'
+
+    def _routines(self, what: str, when: str, level: Optional[int]) -> str:
+        if not self.routines:
+            return 'They have no routines saved, they make one by saying: when I say movie mode, pause the music and dim the screen'
+        known = [f"{name} ({', '.join(map(_step_text, steps))})" for name, steps in self.routines.items()]
+        return f"They have these routines: {', '.join(known)}"
 
     def _lock(self, what: str, when: str, level: Optional[int]) -> str:
         self._later = self.control.lock
