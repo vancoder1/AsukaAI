@@ -59,7 +59,7 @@ The installer sets up everything, Ollama too, opens her settings so you can pick
 - **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
-- **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face and follows your cursor with her eyes, see [On the desktop](#on-the-desktop).
+- **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face, watches your cursor and likes being petted, see [On the desktop](#on-the-desktop).
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
 
 ## ⚙️ How it works
@@ -191,10 +191,12 @@ Her window only fully hides when she was started from the Start menu or with Win
 
 ### On the desktop
 
-On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up when you talk, looks away while she thinks, and dozes off when you've been gone for five minutes.
+On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up and nods along when you talk, looks away while she thinks, and gets sleepy and dozes off when you've been gone for five minutes. In between she does her own thing: she looks around, stretches, hums, yawns more late at night, glances at the window you switch to and sways when music is playing.
 
 - Drag her to move her, she drops back onto the taskbar and stays there the next time too.
-- Click her to poke her.
+- Click her to poke her. Her hair, her face and her hoodie get different reactions, and too many pokes annoy her.
+- Move the cursor back and forth over her head to pet her, that also makes up for the pokes.
+- Shake her while you drag her and she gets dizzy.
 - Right-click her to mute the mic, the same as `Ctrl+Alt+M`.
 
 She hides while a game or a video is fullscreen. Clicks next to her go to the window behind. She needs a graphics driver with OpenGL 3.3, which some virtual machines and remote desktops don't have. `pet.show = false` turns her off and `pet.size` makes her bigger or smaller.

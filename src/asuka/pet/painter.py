@@ -23,7 +23,7 @@ GAP = 16
 GRID = 14
 MASK = 128
 PIVOT = (532.0, 372.0)
-FACE = (515.0, 245.0)
+FACE = (motion.FACE_X, 245.0)
 EYES = {'left': (449.0, 254.0), 'right': (559.0, 226.0)}
 BROWS = {'left': (434.0, 202.0), 'right': (552.0, 174.0)}
 MOUTH = (515.0, 298.0)
@@ -171,8 +171,8 @@ class Painter:
         program['alphas'].write(np.array(alphas, dtype='f4').tobytes())
         program['turn'] = values['turn'], values['nod']
         program['pose'] = (math.radians(values['tilt']), math.radians(values['lean'] + values['swing']),
-                           math.sin(body.breath), values['squash'])
-        program['hair'] = values['hair'], 6.0 * values['energy'], body.time
+                           body.chest, values['squash'])
+        program['hair'] = values['hair'], 6.0 * values['energy'], body.mind.time
         program['height'] = body.height
         program['gaze'] = values['gaze_x'] * 4.5 / ATLAS, values['gaze_y'] * 3.0 / ATLAS
         self.context.clear(0.0, 0.0, 0.0, 0.0)
@@ -189,8 +189,10 @@ class Painter:
         return list(moves.values()), list(alphas.values())
 
     def _eyes(self, body: motion.Motion, moves: Dict, alphas: Dict) -> None:
-        eyes = max(0.0, body.values['eyes'])
-        laughing = body.values['joy'] > 0.5 and eyes > 0.3
+        joy = body.values['joy']
+        laughing = joy > 0.5 and body.values['eyes'] > 0.3
+        # Squints on the way to laughing eyes and back
+        eyes = max(0.0, body.values['eyes'] * (1 - 1.5 * max(0.0, min(0.5, joy))))
         shut = eyes < 0.22 and not laughing
         for side, sign in (('left', 1), ('right', -1)):
             x, y = EYES[side]
@@ -207,13 +209,13 @@ class Painter:
         for name in ('mouth_interior_tongue', 'upper_lip_line'):
             moves[name] = _bend(MOUTH, 0.72 + 0.3 * body.mouth, 0.25 + 0.9 * body.mouth)
             alphas[name] = float(is_open)
-        for shape in ('smile', 'smirk', 'pout', 'wobble'):
-            alphas[f'mouth_{shape}'] = float(not is_open and shape == body.mouth_shape)
+        for shape, shown in body.lips.items():
+            alphas[f'mouth_{shape}'] = 0.0 if is_open else shown
 
     def _signs(self, body: motion.Motion, moves: Dict, alphas: Dict) -> None:
-        alphas['muted'] = float(body.state == 'muted')
+        alphas['muted'] = float(body.mind.state == 'muted')
         # Drifts up and fades, then starts over
-        rise = body.time * 0.35 % 1
+        rise = body.mind.time * 0.35 % 1
         size = 0.5 + 0.7 * rise
-        alphas['zzz'] = math.sin(rise * math.pi) if body.state == 'asleep' else 0.0
+        alphas['zzz'] = math.sin(rise * math.pi) if body.mind.sleeping else 0.0
         moves['zzz'] = size, 0.0, 0.0, size, 735 * (1 - size) + 30 * rise, 120 * (1 - size) + 60 - 130 * rise
