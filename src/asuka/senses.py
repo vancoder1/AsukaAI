@@ -202,7 +202,7 @@ class Senses:
         return f'Playing: "{_clean(title)}"' + (f' by {_clean(artist)}' if artist else '')
 
     def hears_music(self) -> bool:
-        return bool(self._playing_text())
+        return bool(self._playing)
 
     def _battery_text(self) -> str:
         battery = psutil.sensors_battery()
