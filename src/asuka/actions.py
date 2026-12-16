@@ -596,13 +596,16 @@ class Actions:
         return f"They asked you to start the routine {what}, but you don't know it, ask them what it should do"
 
     def _delete_routine(self, what: str, when: str, level: Optional[int]) -> str:
-        name = self._routine_named(what)
-        if not name:
+        name = _routine_name(what)
+        close = [name] if name in self.routines else [one for one in self.routines if best_match(name, [one])]
+        if not close:
             return f"They asked you to forget the routine {what}, but you don't have it"
+        if len(close) > 1:
+            return f"They asked you to forget a routine, but it could be {' or '.join(close)}, ask them which"
         with self._timers_lock:
-            del self.routines[name]
+            del self.routines[close[0]]
             self._save()
-        return f'You deleted the routine {name}'
+        return f'You deleted the routine {close[0]}'
 
     def _routines(self, what: str, when: str, level: Optional[int]) -> str:
         if not self.routines:
