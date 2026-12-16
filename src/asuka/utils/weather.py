@@ -1,6 +1,7 @@
+import datetime
 import json
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -38,6 +39,10 @@ def find_city(name: str) -> Optional[Dict[str, Any]]:
         if all(part in known for part in where):
             return place
     return None
+
+
+def _unit(place: Dict[str, Any]) -> Tuple[str, str]:
+    return ('fahrenheit', 'F') if place['country_code'] in FAHRENHEIT else ('celsius', 'C')
 
 
 # From the internet address, the right city most of the time but wrong behind a VPN
@@ -83,10 +88,25 @@ def place_name(place: Dict[str, Any]) -> str:
 
 # Rounded to about 10 km, so it says less about where you live
 def now(place: Dict[str, Any]) -> str:
-    fahrenheit = place['country_code'] in FAHRENHEIT
+    unit, letter = _unit(place)
     response = httpx.get(FORECAST_URL, timeout=10, params={
         'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1), 'current': 'temperature_2m,weather_code',
-        'temperature_unit': 'fahrenheit' if fahrenheit else 'celsius'})
+        'temperature_unit': unit})
     response.raise_for_status()
     current = response.json()['current']
-    return f"{WORDS.get(current['weather_code'], 'cloudy')}, {round(current['temperature_2m'])}°{'F' if fahrenheit else 'C'}"
+    return f"{WORDS.get(current['weather_code'], 'cloudy')}, {round(current['temperature_2m'])}°{letter}"
+
+
+# Today and the week after it, a line for each
+def forecast(place: Dict[str, Any]) -> List[str]:
+    unit, letter = _unit(place)
+    response = httpx.get(FORECAST_URL, timeout=10, params={
+        'latitude': round(place['latitude'], 1), 'longitude': round(place['longitude'], 1), 'timezone': 'auto',
+        'forecast_days': 8,
+        'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'temperature_unit': unit})
+    response.raise_for_status()
+    daily = response.json()['daily']
+    days = zip(daily['time'], daily['weather_code'], daily['temperature_2m_min'], daily['temperature_2m_max'],
+               daily['precipitation_probability_max'])
+    return [f"{datetime.date.fromisoformat(day):%A} {WORDS.get(code, 'cloudy')}, {round(low)} to {round(high)}°{letter}"
+            + (f', {chance}% chance of rain or snow' if chance else '') for day, code, low, high, chance in days]

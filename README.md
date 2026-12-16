@@ -344,8 +344,9 @@ Your voice, her memory and the logs never leave your computer. What you say, wha
 
 While she's online, this is all she connects to:
 
-- **Open-Meteo**: [open-meteo.com](https://open-meteo.com) for the weather, every half hour. It gets your location rounded to about 10 km, and the name of your city once when you set it.
+- **Open-Meteo**: [open-meteo.com](https://open-meteo.com) for the weather, every half hour, and the forecast when you ask. It gets your location rounded to about 10 km, the name of your city once when you set it, and any other city you ask about.
 - **ipwho.is**: [ipwho.is](https://ipwho.is) to guess your city from your internet address, on every start. Set your city and she never asks it.
+- **Wikipedia and Google News**: To look something up when you ask her to. They get your question, nothing else about you.
 - **YouTube**: To find a video when you ask her to play something. Websites and searches open in your own browser.
 - **Hugging Face, GitHub, Moonshine and Ollama**: To download models, once.
 
@@ -358,7 +359,7 @@ To keep her fully offline, tick it in [her settings](#-configuration) or put thi
 offline = true
 ```
 
-Then every connection from her Python code and the libraries in it gets refused, except to Ollama. Talking, her memory, the desktop, timers, your music, apps and the screen all work the same. She loses the weather, YouTube, websites and web searches, and says so when you ask. Holidays still work if she found your city before or you set it in her settings, which looks it up once when you save. Models have to be downloaded first, the installer does that, or `--download` later. `-cloud` models don't work.
+Then every connection from her Python code and the libraries in it gets refused, except to Ollama. Talking, her memory, the desktop, timers, your music, apps and the screen all work the same. She loses the weather, YouTube, websites, web searches and looking things up, and says so when you ask. Holidays still work if she found your city before or you set it in her settings, which looks it up once when you save. Models have to be downloaded first, the installer does that, or `--download` later. `-cloud` models don't work.
 
 Ollama is a program of its own and looks for updates by itself. To turn off its cloud too, set the environment variable `OLLAMA_NO_CLOUD=1` and restart it.
 
@@ -370,7 +371,9 @@ Ask her the way you'd ask a friend sitting at your computer, and she does it and
 - **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
 - **Apps, games and websites**: "Open Spotify", "start Elden Ring", "open my downloads", "go to reddit", "close Chrome". Closing is the same as clicking the X, so an app with unsaved work still asks.
 - **Windows**: "Put Chrome on the left and Discord on the right", "switch to Spotify", "minimize this", "make it full screen". Windows only for now.
-- **Searching**: "Google how to boil an egg", "search YouTube for lofi".
+- **Looking things up**: "Who won the Super Bowl?", "when does the new Zelda come out?", "look up how tall Everest is", "any news about Nintendo?". She reads Wikipedia and the headlines on Google News and tells you the answer. When it isn't in there she says so.
+- **The forecast**: "Will it rain tomorrow?", "how's the weather in Tokyo this weekend?", up to a week ahead.
+- **Searching**: "Google how to boil an egg", "search YouTube for lofi". These open in your browser.
 - **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept when you close her, and one that was due in the meantime she tells you on her next start.
 - **Routines**: "When I say movie mode, pause the music, dim the screen and set the volume to 30". From then on "movie mode" does all of it. "What routines do I have?" lists them and "forget movie mode" deletes one.
 - **The computer**: "Take a screenshot" (saved in Pictures, Screenshots), "show the desktop", "lock my computer", "put the PC to sleep". Locking and sleeping wait until she's done talking.
