@@ -583,6 +583,9 @@ class Actions:
         self.on_alarm(text)
 
     def _timer(self, what: str, when: str, level: Optional[int]) -> str:
+        # 'And one for twenty' is minutes, not 8 in the evening
+        if re.fullmatch(r'\d+', _words_to_digits(when.strip().lower())):
+            when += ' minutes'
         return self._set_timer(what, when, False)
 
     def _reminder(self, what: str, when: str, level: Optional[int]) -> str:
