@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 import webbrowser
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import quote_plus
 
 import httpx
@@ -44,32 +44,49 @@ ACTIONS = {
     'brightness_down': 'make the screen darker',
     'set_brightness': 'set the screen brightness to a number (put it in level)',
 }
+EXAMPLES = [
+    ('could you pause it', {'action': 'pause'}),
+    ('I paused my show earlier',),
+    ('open notepad please', {'action': 'open', 'what': 'Notepad'}),
+    ("I'm heading to bed",),
+    ('start Hades', {'action': 'open', 'what': 'Hades'}),
+    ('remind me to call Sam at 5', {'action': 'reminder', 'what': 'call Sam', 'when': 'at 5'}),
+    ('remind me of your favorite movie',),
+    ('turn it up to 70', {'action': 'set_volume', 'level': 70}),
+    ('the movie was way too loud',),
+    ('open Word, dim the screen and set a timer for 5 minutes', {'action': 'open', 'what': 'Word'},
+     {'action': 'brightness_down'}, {'action': 'timer', 'when': '5 minutes'}),
+    ('want to play chess with me?',),
+]
+
+
+def _example(said: str, *commands: Dict[str, Any]) -> str:
+    filled = [{'action': '', 'what': '', 'when': '', 'level': None, **command} for command in commands]
+    return f'"{said}" -> {json.dumps({"actions": filled})}'
+
+
 COMMAND_PROMPT = (
     "You sort what the user just said to Asuka, the companion who lives on their computer. Pick an action only "
-    "when they ask or tell her to do it on the computer now. Pick none when they talk about themselves or the "
-    "past, say how something is or was, ask her to do something herself like sing or talk, ask something she "
-    "can just answer, like the weather or the time, or use the word in another sense.\n\nActions:\n"
+    "when they ask or tell her to do it on the computer now. When they ask for more than one, list them all in the "
+    "order they said them. Leave the list empty when they talk about themselves or the past, say how something is or "
+    "was, ask her to do something herself like sing or talk, ask something she can just answer, like the weather or "
+    "the time, or use the word in another sense.\n\nActions:\n"
     + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
-    '\n\nExamples:\n'
-    '"could you pause it" -> {"action": "pause", "what": "", "when": "", "level": null}\n'
-    '"I paused my show earlier" -> {"action": "none", "what": "", "when": "", "level": null}\n'
-    '"open notepad please" -> {"action": "open", "what": "Notepad", "when": "", "level": null}\n'
-    '"I\'m heading to bed" -> {"action": "none", "what": "", "when": "", "level": null}\n'
-    '"remind me to call Sam at 5" -> {"action": "reminder", "what": "call Sam", "when": "at 5", "level": null}\n'
-    '"remind me of your favorite movie" -> {"action": "none", "what": "", "when": "", "level": null}\n'
-    '"turn it up to 70" -> {"action": "set_volume", "what": "", "when": "", "level": 70}\n'
-    '"the movie was way too loud" -> {"action": "none", "what": "", "when": "", "level": null}\n'
-    '"want to play chess with me?" -> {"action": "none", "what": "", "when": "", "level": null}\n\n'
-    'The user said: "{text}"')
+    '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES) +
+    '\n\nThe user said: "{text}"')
 COMMAND_SCHEMA = {
     'type': 'object',
-    'properties': {
-        'action': {'type': 'string', 'enum': ['none'] + list(ACTIONS)},
-        'what': {'type': 'string'},
-        'when': {'type': 'string'},
-        'level': {'type': ['integer', 'null']},
-    },
-    'required': ['action', 'what', 'when', 'level'],
+    'properties': {'actions': {'type': 'array', 'maxItems': 5, 'items': {
+        'type': 'object',
+        'properties': {
+            'action': {'type': 'string', 'enum': list(ACTIONS)},
+            'what': {'type': 'string'},
+            'when': {'type': 'string'},
+            'level': {'type': ['integer', 'null']},
+        },
+        'required': ['action', 'what', 'when', 'level'],
+    }}},
+    'required': ['actions'],
 }
 # Only what gets past this goes to the model, so plain chat isn't any slower
 WORDS = re.compile(
@@ -219,6 +236,18 @@ def _first_video(query: str) -> Optional[str]:
     return f'https://www.youtube.com/watch?v={found.group(1)}' if found else None
 
 
+def _meant(command: Dict[str, Any], text: str) -> bool:
+    action = command['action']
+    if action in SURE and not SURE[action].search(text):
+        return False
+    return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
+
+
+def find_commands(chat: Chat, text: str) -> List[Dict[str, Any]]:
+    answer = json.loads(chat(COMMAND_PROMPT.replace('{text}', text.replace('"', "'")), COMMAND_SCHEMA, 400))
+    return [command for command in answer['actions'] if _meant(command, text)]
+
+
 def about() -> str:
     return ABOUT_OFFLINE if offline.active else ABOUT
 
@@ -267,17 +296,22 @@ class Actions:
         if not WORDS.search(text):
             return ''
         try:
-            command = json.loads(chat(COMMAND_PROMPT.replace('{text}', text.replace('"', "'")), COMMAND_SCHEMA, 80))
+            commands = find_commands(chat, text)
         except json.JSONDecodeError as e:
-            logger.error(f'Failed to read the command in what they said: {e}')
+            logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
-        action = command['action']
-        if action == 'none' or (action in SURE and not SURE[action].search(text)):
-            return ''
-        if action == 'play' and not command['what'].strip() and TOGETHER.search(text):
-            return ''
-        logger.info(f"Doing {action} {command['what']!r} {command['when']!r} {command['level']}")
-        return getattr(self, f'_{action}')(command['what'].strip(), command['when'], command['level'])
+        # Last, or 'close this' would close the app that just opened
+        commands.sort(key=lambda command: command['action'] == 'open')
+        done = [note for note in map(self._do, commands) if note]
+        # Next to things that worked she keeps quiet about the one that didn't
+        if any(not note.startswith('They asked') for note in done):
+            done = [f'{note}, so tell them that' if note.startswith('They asked you to') else note for note in done]
+        return '. '.join(done)
+
+    def _do(self, command: Dict[str, Any]) -> str:
+        action, what, when, level = (command[key] for key in ('action', 'what', 'when', 'level'))
+        logger.info(f'Doing {action} {what!r} {when!r} {level}')
+        return getattr(self, f'_{action}')(what.strip(), when, level)
 
     # Locking or sleeping in the middle of her reply would cut it off
     def after_reply(self) -> None:

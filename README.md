@@ -364,7 +364,7 @@ Ollama is a program of its own and looks for updates by itself. To turn off its 
 
 ### What she can do
 
-Ask her the way you'd ask a friend sitting at your computer, and she does it and answers in her own words:
+Ask her the way you'd ask a friend sitting at your computer, and she does it and answers in her own words. You can ask for a few things at once, like "close Chrome, open Minecraft and set a timer for an hour":
 
 - **Music and videos**: "Pause", "skip this song", "go back", "play it again". "Play Blinding Lights" puts on the first YouTube video for it.
 - **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
