@@ -6,7 +6,7 @@ from typing import Dict, List, Tuple
 Pose = Dict[str, float]
 Point = Tuple[float, float]
 
-# How she holds herself, a mood, a state or something she does changes some of it
+# How she holds herself, everything below changes some of it
 CALM = {'tilt': 0.0, 'nod': 0.0, 'turn': 0.0, 'lean': 0.0, 'eyes': 1.0, 'joy': 0.0, 'brows': 0.0, 'frown': 0.0,
         'worry': 0.0, 'blush': 0.0, 'gaze_x': 0.0, 'gaze_y': 0.0, 'energy': 1.0, 'squash': 0.0, 'open': 0.0}
 MOODS = {
@@ -28,8 +28,8 @@ STATES = {
     'asleep': {'eyes': 0.0, 'tilt': 6.0, 'nod': 1.0, 'energy': 0.45},
     'muted': {'eyes': 0.85},
 }
-PICKED_UP = {'eyes': 1.12, 'brows': 1.2, 'open': 0.35}
-# Small things she does, each one is a few poses with the seconds she stays in them
+PICKED_UP = {'eyes': 1.12, 'brows': 1.2, 'joy': 0.0, 'open': 0.35}
+# Each one is a few poses with the seconds she stays in them
 ACTS = {
     'nod': [(0.16, {'nod': 0.9}), (0.2, {'nod': -0.2})],
     'perk': [(0.9, {'brows': 0.9, 'eyes': 1.08, 'nod': -0.2})],
@@ -52,12 +52,12 @@ ACTS = {
                 (0.6, {'eyes': 1.12, 'nod': -0.4, 'brows': 1.0})],
     'wake': [(0.5, {'eyes': 0.35, 'nod': 0.3}), (0.14, {'eyes': 0.0}), (0.5, {'eyes': 0.7}), (0.14, {'eyes': 0.0})],
 }
-# What she picks from when nobody needs her, the second one is for late at night
+# How often she picks each when nobody needs her, by day and late at night
 IDLE = {'look_around': 4, 'peek': 3, 'stretch': 2, 'hum': 2, 'sigh': 1, 'shake': 1, 'yawn': 1}
 LATE = {**IDLE, 'yawn': 6, 'nod_off': 5, 'hum': 0}
 # Seconds between two of them, and between nods while she hears you out
 IDLE_GAP, NOD_GAP = (12, 40), (1.8, 4.5)
-# Seconds a mood stays on her face after she's done talking, then it slowly wears off
+# Seconds a mood stays after she's done talking, and how slowly it wears off
 MOOD_FADES, AFTERGLOW = 6.0, 25.0
 # Seconds from the first yawn until she's asleep
 DROWSY = 7.0
@@ -80,7 +80,7 @@ def _mirrored(changes: Pose, side: int) -> Pose:
             for name, value in changes.items()}
 
 
-# Decides what she looks at, feels and does on her own, Motion moves her body there
+# Decides what she looks at and does, Motion gets her body there
 class Mind:
     def __init__(self):
         self.time = 0.0
@@ -150,6 +150,8 @@ class Mind:
                 self.do('stretch')
 
     def feel(self, mood: str) -> None:
+        if self.reacting:
+            return
         self.mood = mood
         self._mood_until = self.time + MOOD_FADES
 
@@ -309,7 +311,7 @@ class Mind:
     @property
     def mouth(self) -> str:
         mood, strength = self._feeling()
-        return MOUTHS[mood] if strength > 0.3 and (self.state != 'asleep' or self.reacting) else 'smile'
+        return MOUTHS[mood] if strength > 0.45 and (self.state != 'asleep' or self.reacting) else 'smile'
 
     def pose(self) -> Pose:
         pose = dict(CALM)
@@ -323,10 +325,8 @@ class Mind:
         if self._act:
             _mix(pose, self._act[0][1])
         if self.picked_up:
-            _mix(pose, PICKED_UP)
-            pose['joy'] = 0.0
+            pose.update(PICKED_UP)
         if self.time < self._petted_until:
-            # Leans into your hand
             _mix(pose, {'tilt': 7 * self.cursor[0], 'nod': 0.3, 'blush': 0.4})
             pose['joy'] = 1.0
         if self.time < self._dizzy_until:

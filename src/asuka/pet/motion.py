@@ -15,7 +15,8 @@ GRAVITY = 5200.0
 HARD_LANDING = 2200.0
 # How loud her voice is when her mouth starts to open and is wide open
 QUIET, LOUD = 0.02, 0.25
-# Where her hair ends and her hoodie starts, in pixels of the drawing
+# In pixels of the drawing, like her hoodie starting at SHOULDERS
+FACE_X = 515.0
 FOREHEAD, SHOULDERS = 170.0, 400.0
 
 
@@ -58,7 +59,7 @@ class Motion:
         if self.mind.poked(mood):
             self.hop(480)
         # Away from the finger
-        side = 1 if x < 515 else -1
+        side = 1 if x < FACE_X else -1
         self.speeds['tilt'] += side * 45
         self.speeds['turn'] += side * 5
 

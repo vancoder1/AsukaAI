@@ -25,8 +25,8 @@ FLYING_FPS, BUSY_FPS, CALM_FPS, ASLEEP_FPS = 60, 30, 20, 10
 CLICK_SLOP = 5
 # Pixels of the drawing away where she looks all the way to the side
 FAR = 500
-# Less than this is the cursor shaking in your hand, in pixels of the drawing
-STROKE = 3.0
+# Slower is just your hand shaking, in pixels of the drawing a second
+STROKE = 90.0
 # Hops this high still fit in the window, above that the whole window moves
 HOP_ROOM = 100.0
 
@@ -142,7 +142,7 @@ class PetWindow:
         sideways = self._drag(seconds) if self._grabbed else 0.0
         self.body.sideways += (sideways - self.body.sideways) * min(1.0, seconds * 12)
         self.body.mind.cursor = self._from_her_eyes(point.x, point.y)
-        if (not self._grabbed and math.hypot(moved_x, moved_y) > STROKE and self._over_her()
+        if (not self._grabbed and math.hypot(moved_x, moved_y) > STROKE * seconds and self._over_her()
                 and self._on_drawing(point.x, point.y)[1] < motion.SHOULDERS):
             self.body.stroke(moved_x, moved_y)
 
@@ -163,11 +163,11 @@ class PetWindow:
         return moved / self.scale / seconds
 
     def _on_drawing(self, x: float, y: float) -> Tuple[float, float]:
-        return (x - self.x) / self.scale + painter.VIEW_LEFT, (y - self.y) / self.scale + painter.VIEW_TOP
+        hop = min(self.body.height, HOP_ROOM)
+        return (x - self.x) / self.scale + painter.VIEW_LEFT, (y - self.y) / self.scale + painter.VIEW_TOP + hop
 
     def _over_her(self) -> bool:
         x, y = self._on_drawing(*self._cursor)
-        y += min(self.body.height, HOP_ROOM)
         return (0 <= x < painter.ART and 0 <= y < painter.ART
                 and self.painter.mask[int(y) * painter.MASK // painter.ART, int(x) * painter.MASK // painter.ART])
 
