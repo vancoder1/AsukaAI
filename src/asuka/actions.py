@@ -76,6 +76,7 @@ WORDS = re.compile(
     r"\b(pause|unpause|put on|reminders|resume|stop|play|skip|next|previous|last song|go back|volume|loud|louder|"
     r"quiet|quieter|turn (it|the \w+|that|this) (up|down)|turn (up|down)|mute|unmute|sound|open|launch|start|"
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
+    r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
     r"wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
