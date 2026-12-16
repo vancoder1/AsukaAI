@@ -23,6 +23,8 @@ logger = lc.configure_logger(__name__)
 # What they said last, the actions in it and what she answered
 Exchange = Tuple[str, List[Dict[str, Any]], str]
 
+# These move a window, so it has to be open already
+PLACES = ('front', 'minimize', 'maximize', 'left', 'right')
 ACTIONS = {
     'pause': 'pause the music or video that is playing',
     'play': 'resume playing, or play a song, artist or video they name, on YouTube too (its name in what)',
@@ -58,6 +60,9 @@ ACTIONS = {
     'delete_routine': 'forget a routine they saved (its name in what)',
     'routines': 'tell them what routines they have or what one does',
 }
+# Only Windows lets her do that for now
+if sys.platform != 'win32':
+    ACTIONS = {name: meaning for name, meaning in ACTIONS.items() if name not in PLACES}
 EXAMPLES = [
     ('could you pause it', {'action': 'pause'}),
     ('I paused my show earlier',),
@@ -89,7 +94,8 @@ COMMAND_PROMPT = (
     "was, ask her to do something herself like sing or talk, ask something she can just answer, like the weather or "
     "the time, or use the word in another sense.\n\nActions:\n"
     + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
-    '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES) +
+    '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES
+                                if all(command['action'] in ACTIONS for command in commands)) +
     '\n\n{known}The user said: "{text}"')
 # Goes in right before what they said, when it could be about the last thing
 FOLLOW_UP = ('Just before this the user said "{said}", these were the actions: {did}, and Asuka answered "{reply}". When they '
@@ -132,8 +138,6 @@ FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
 EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
-# These move a window, so it has to be open already
-PLACES = ('front', 'minimize', 'maximize', 'left', 'right')
 # Names too vague to open or close anything by
 VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
@@ -159,10 +163,11 @@ CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
-         "volume and the screen brightness, open and close apps, games and websites, move windows around, search the web, "
-         "set timers and reminders, take a screenshot, show the desktop, lock the computer or put it to sleep, and save a "
-         "few of these as a routine with its own name. You never do these on your own. When one would clearly help with "
-         "what they just said, ask first, like \"Want me to dim the screen?\"")
+         "volume and the screen brightness, open and close apps, games and websites, "
+         + ('move windows around, ' if 'front' in ACTIONS else '') +
+         "search the web, set timers and reminders, take a screenshot, show the desktop, lock the computer or put it to "
+         "sleep, and save a few of these as a routine with its own name. You never do these on your own. When one would "
+         "clearly help with what they just said, ask first, like \"Want me to dim the screen?\"")
 ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games').replace(' search the web,', '') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
@@ -279,7 +284,7 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
-# The model calls 'turn the brightness up to 80' brightness_up with level 80, and 'minimize everything' minimize
+# She says brightness_up for 'turn the brightness up to 80', and minimize for 'minimize everything'
 def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
         return {**command, 'action': 'show_desktop'}

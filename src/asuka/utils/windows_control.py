@@ -235,9 +235,12 @@ def _snap(window: int, side: str) -> bool:
     outer, seen = wintypes.RECT(), wintypes.RECT()
     before = user32.SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2)
     try:
-        user32.GetMonitorInfoW(user32.MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), ctypes.byref(info))
+        screen = user32.MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
         user32.GetWindowRect(window, ctypes.byref(outer))
-        dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen), ctypes.sizeof(seen))
+        # It gives an error code back, 0 is fine
+        failed = dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen), ctypes.sizeof(seen))
+        if failed or not user32.GetMonitorInfoW(screen, ctypes.byref(info)):
+            return False
         middle = (info.work.left + info.work.right) // 2
         left, right = (info.work.left, middle) if side == 'left' else (middle, info.work.right)
         # Windows have an invisible border, without it there's a gap around them
