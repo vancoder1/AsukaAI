@@ -191,11 +191,11 @@ Her window only fully hides when she was started from the Start menu or with Win
 
 ### On the desktop
 
-On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up and nods along when you talk, looks away while she thinks, and gets sleepy and dozes off when you've been gone for five minutes. In between she does her own thing: she looks around, stretches, hums, yawns more late at night, glances at the window you switch to and sways to your music.
+On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up and nods along when you talk, looks away while she thinks, and gets sleepy and dozes off when you've been gone for five minutes. In between she does her own thing: she looks around, stretches, hums, yawns more late at night, glances at the window you switch to and sways when music is playing.
 
 - Drag her to move her, she drops back onto the taskbar and stays there the next time too.
 - Click her to poke her. Her hair, her face and her hoodie get different reactions, and too many pokes annoy her.
-- Move the cursor back and forth over her hair to pet her, that also makes up for the pokes.
+- Move the cursor back and forth over her head to pet her, that also makes up for the pokes.
 - Shake her while you drag her and she gets dizzy.
 - Right-click her to mute the mic, the same as `Ctrl+Alt+M`.
 
