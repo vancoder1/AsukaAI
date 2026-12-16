@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+import time
 import webbrowser
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote_plus
@@ -22,6 +23,8 @@ logger = lc.configure_logger(__name__)
 # What they said last, the actions in it and what she answered
 Exchange = Tuple[str, List[Dict[str, Any]], str]
 
+# These move a window, so it has to be open already
+PLACES = ('front', 'minimize', 'maximize', 'left', 'right')
 ACTIONS = {
     'pause': 'pause the music or video that is playing',
     'play': 'resume playing, or play a song, artist or video they name, on YouTube too (its name in what)',
@@ -44,6 +47,11 @@ ACTIONS = {
     'sleep': 'put the computer to sleep',
     'screenshot': 'take a screenshot',
     'show_desktop': 'minimize all windows to show the desktop',
+    'front': 'bring the window of an app that is already open to the front, or switch to it (its name in what)',
+    'minimize': 'minimize the window of an app (its name in what)',
+    'maximize': 'make the window of an app full size (its name in what)',
+    'left': 'put the window of an app on the left half of the screen (its name in what)',
+    'right': 'put the window of an app on the right half of the screen (its name in what)',
     'brightness_up': 'make the screen brighter',
     'brightness_down': 'make the screen darker',
     'set_brightness': 'set the screen brightness to a number (put it in level)',
@@ -52,6 +60,9 @@ ACTIONS = {
     'delete_routine': 'forget a routine they saved (its name in what)',
     'routines': 'tell them what routines they have or what one does',
 }
+# Only Windows lets her do that for now
+if sys.platform != 'win32':
+    ACTIONS = {name: meaning for name, meaning in ACTIONS.items() if name not in PLACES}
 EXAMPLES = [
     ('could you pause it', {'action': 'pause'}),
     ('I paused my show earlier',),
@@ -66,6 +77,7 @@ EXAMPLES = [
      {'action': 'brightness_down'}, {'action': 'timer', 'when': '5 minutes'}),
     ('when I say nap time, mute the sound and lock the screen', {'action': 'save_routine', 'what': 'nap time'},
      {'action': 'mute'}, {'action': 'lock'}),
+    ('open Maps and put it on the right', {'action': 'open', 'what': 'Maps'}, {'action': 'right', 'what': 'Maps'}),
     ('want to play chess with me?',),
 ]
 
@@ -82,7 +94,8 @@ COMMAND_PROMPT = (
     "was, ask her to do something herself like sing or talk, ask something she can just answer, like the weather or "
     "the time, or use the word in another sense.\n\nActions:\n"
     + '\n'.join(f'{name}: {meaning}' for name, meaning in ACTIONS.items()) +
-    '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES) +
+    '\n\nExamples:\n' + '\n'.join(_example(said, *commands) for said, *commands in EXAMPLES
+                                if all(command['action'] in ACTIONS for command in commands)) +
     '\n\n{known}The user said: "{text}"')
 # Goes in right before what they said, when it could be about the last thing
 FOLLOW_UP = ('Just before this the user said "{said}", these were the actions: {did}, and Asuka answered "{reply}". When they '
@@ -91,7 +104,7 @@ FOLLOW_UP = ('Just before this the user said "{said}", these were the actions: {
              'leave the list empty.\n\n')
 COMMAND_SCHEMA = {
     'type': 'object',
-    'properties': {'actions': {'type': 'array', 'maxItems': 5, 'items': {
+    'properties': {'actions': {'type': 'array', 'maxItems': 8, 'items': {
         'type': 'object',
         'properties': {
             'action': {'type': 'string', 'enum': list(ACTIONS)},
@@ -110,7 +123,7 @@ WORDS = re.compile(
     r"fire up|run|go to|close|quit|exit|kill|shut|search|google|look up|youtube|timers?|remind|reminder|alarms?|"
     r"music back on|(continue|keep playing) (the |my )?music|"
     r"how long is left|time left|how much time|turn ((it|that|this|the \w+) )?off|dim|"
-    r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|brightness|brighter|darker|dimmer)\b", re.I)
+    r"routines?|(when|whenever|if|time) i say|\w+ mode|wake me|cancel|never mind|lock|sleep|screenshot|desktop|minimize|maximize|full ?screen|(left|right) (side|half)|(on|to) the (left|right)|side by side|switch|in front|to the front|bring (up|back)|brightness|brighter|darker|dimmer)\b", re.I)
 # The model sometimes takes 'lock in', 'going to sleep' or 'stop it' to her for these
 SURE = {'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
         'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
@@ -124,8 +137,9 @@ YES_THANKS = re.compile(r'^(\W*(?:yes|yeah|yep|yup|sure|ok|okay)\b.*)\b(?:thanks
 FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
+EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # Names too vague to open or close anything by
-VAGUE = {'', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
+VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
          'the window', 'program', 'this app', 'this game'}
 # What they call the music that was already on
 MUSIC = {'', 'music', 'the music', 'my music', 'some music'}
@@ -135,6 +149,8 @@ FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Docu
            'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
 # Steps of 10% feel like one press of the volume keys, only bigger
 STEP = 10
+# Seconds an app gets to show up before its window can be moved
+OPEN_WAIT = 5
 # Seconds after which one that went off counts as late, like after the computer slept
 LATE = 60
 NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
@@ -147,11 +163,12 @@ CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 ABOUT = ("When they ask, you can also do things on their computer: play, pause and skip their music, change the "
-         "volume and the screen brightness, open and close apps, games and websites, search the web, set timers and "
-         "reminders, take a screenshot, show the desktop, lock the computer or put it to sleep, and save a few of "
-         "these as a routine with its own name. You never do these on your own. When one would clearly help with what "
-         "they just said, ask first, like \"Want me to dim the screen?\"")
-ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites, search the web, set', 'apps and games, set') +
+         "volume and the screen brightness, open and close apps, games and websites, "
+         + ('move windows around, ' if 'front' in ACTIONS else '') +
+         "search the web, set timers and reminders, take a screenshot, show the desktop, lock the computer or put it to "
+         "sleep, and save a few of these as a routine with its own name. You never do these on your own. When one would "
+         "clearly help with what they just said, ask first, like \"Want me to dim the screen?\"")
+ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games').replace(' search the web,', '') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
                  "they want that, tell them you're offline instead of making it up.")
 
@@ -210,12 +227,12 @@ def length_text(seconds: float, before_word: bool = False) -> str:
 
 
 def clock_text(due: datetime.datetime, now: datetime.datetime) -> str:
-    time = due.strftime('%I:%M %p').lstrip('0')
+    clock = due.strftime('%I:%M %p').lstrip('0')
     if due.date() == now.date():
-        return time
+        return clock
     if due.date() == now.date() + datetime.timedelta(days=1):
-        return f'tomorrow at {time}'
-    return f"{due.strftime('%A')} at {time}"
+        return f'tomorrow at {clock}'
+    return f"{due.strftime('%A')} at {clock}"
 
 
 def _simple(text: str) -> str:
@@ -267,8 +284,10 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
-# The model calls 'turn the brightness up to 80' brightness_up with level 80
-def _to_level(command: Dict[str, Any], text: str) -> Dict[str, Any]:
+# She says brightness_up for 'turn the brightness up to 80', and minimize for 'minimize everything'
+def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
+    if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
+        return {**command, 'action': 'show_desktop'}
     name = re.sub('_(up|down)$', '', command['action'])
     if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
         return command
@@ -292,7 +311,7 @@ def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: O
             text = YES_THANKS.sub(r'\1please', text)
     prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    return [_to_level(command, text) for command in answer['actions'] if _meant(command, heard)]
+    return [_corrected(command, text) for command in answer['actions'] if _meant(command, heard)]
 
 
 def about() -> str:
@@ -306,6 +325,20 @@ def _routine_name(what: str) -> str:
 def _step_text(step: Dict[str, Any]) -> str:
     parts = (step['action'].replace('_', ' '), step['what'], step['level'], step['when'])
     return ' '.join(str(part) for part in parts if part not in ('', None))
+
+
+# The window in front, not an app by its name
+def _is_this(what: str) -> bool:
+    return what.lower().removeprefix('the ') in THIS
+
+
+# 'Close this' is about what's in front now, not what she is about to open
+def _turn(command: Dict[str, Any]) -> int:
+    if command['action'] == 'show_desktop':
+        return 0
+    if command['action'] in PLACES:
+        return 0 if _is_this(command['what']) else 2
+    return 0 if command['action'] == 'close' and _is_this(command['what']) else 1
 
 
 class Timer:
@@ -397,8 +430,7 @@ class Actions:
         self._did = commands
         # What comes after save_routine is for later
         saving = next((place for place, command in enumerate(commands) if command['action'] == 'save_routine'), len(commands))
-        # Last, or 'close this' would close the app that just opened
-        now = sorted(commands[:saving], key=lambda command: command['action'] == 'open')
+        now = sorted(commands[:saving], key=_turn)
         done = [note for note in map(self._do, now) if note]
         if commands[saving:]:
             done.append(self._save_routine(commands[saving]['what'], commands[saving + 1:]))
@@ -528,11 +560,38 @@ class Actions:
         return f"You opened the website for {what}, it isn't an app on their computer"
 
     def _close(self, what: str, when: str, level: Optional[int]) -> str:
-        name = what.lower().removeprefix('the ')
-        closed = self.control.close_app(None if name in THIS else what)
+        closed = self.control.close_app(None if _is_this(what) else what)
         if not closed:
             return f"They asked you to close {what or 'the app in front'}, but you couldn't find it open"
         return f'You closed {closed} for them'
+
+    def _arrange(self, what: str, how: str, done: str) -> str:
+        name = None if _is_this(what) else what
+        app = self.control.arrange(name, how)
+        # One she opened in the same breath needs a moment
+        tries = OPEN_WAIT if name and any(command['action'] == 'open' for command in self._did) else 0
+        while not app and tries:
+            time.sleep(1)
+            app = self.control.arrange(name, how)
+            tries -= 1
+        if not app:
+            return f"They asked you to move {what or 'the window in front'}, but you couldn't, most likely it isn't open"
+        return done.format(app)
+
+    def _front(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._arrange(what, 'front', 'You brought {} to the front for them')
+
+    def _minimize(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._arrange(what, 'minimize', 'You minimized {} for them')
+
+    def _maximize(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._arrange(what, 'maximize', 'You made {} full size for them')
+
+    def _left(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._arrange(what, 'left', 'You put {} on the left for them')
+
+    def _right(self, what: str, when: str, level: Optional[int]) -> str:
+        return self._arrange(what, 'right', 'You put {} on the right for them')
 
     def _search(self, what: str, when: str, level: Optional[int]) -> str:
         if offline.active:
