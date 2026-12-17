@@ -4,7 +4,7 @@ import queue
 import sys
 import threading
 import time
-from typing import IO, Any, Generator, Iterable, Optional, Tuple
+from typing import IO, Any, Callable, Generator, Iterable, List, Optional, Tuple
 
 from rich.text import Text
 
@@ -25,7 +25,8 @@ logger = lc.configure_logger(__name__)
 LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')
-MUTE_HOTKEY = config.get('stt.mute_hotkey')
+MUTE_HOTKEY = config.get('stt.mute_hotkey') if sys.platform == 'win32' else ''
+TALK_KEY = config.get('stt.talk_key') if sys.platform == 'win32' else ''
 SHOW_PET = config.get('pet.show')
 OFFLINE = config.get('network.offline')
 
@@ -69,7 +70,7 @@ class ConversationManager:
         if not (text_mode and mute):
             self._stop_telemetry()
         self.stt = None if text_mode else self._initialize_stt()
-        self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
+        self.hotkeys = self._initialize_hotkeys() if self.stt else []
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
         if self.actions:
@@ -113,15 +114,25 @@ class ConversationManager:
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
             raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
-        return stt.STT(self._on_turn, self._on_speech)
+        return stt.STT(self._on_turn, self._on_speech, push_to_talk=bool(TALK_KEY))
 
-    def _initialize_hotkey(self) -> Any:
+    def _initialize_hotkeys(self) -> List[Any]:
+        hotkeys = []
+        if MUTE_HOTKEY:
+            hotkeys.append(self._initialize_hotkey('stt.mute_hotkey', MUTE_HOTKEY, self.toggle_mic))
+        if TALK_KEY:
+            hotkeys.append(self._initialize_hotkey('stt.talk_key', TALK_KEY, self.hold_to_talk, self.let_go))
+            console.status.talk_key = TALK_KEY.title()
+        return hotkeys
+
+    def _initialize_hotkey(self, setting: str, keys: str, on_press: Callable[[], None],
+                           on_release: Optional[Callable[[], None]] = None) -> Any:
         from asuka.utils import hotkey
         try:
-            return hotkey.Hotkey(MUTE_HOTKEY, self.toggle_mic)
+            return hotkey.Hotkey(keys, on_press, on_release)
         except ValueError as e:
-            logger.error(f'Failed to read stt.mute_hotkey: {e}')
-            raise console.Failure('Failed to read stt.mute_hotkey', 'Write it like ctrl+alt+m or f9')
+            logger.error(f'Failed to read {setting}: {e}')
+            raise console.Failure(f'Failed to read {setting}', 'Write it like ctrl+alt+m, f9 or mouse4')
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
@@ -130,13 +141,14 @@ class ConversationManager:
     def run(self) -> None:
         if self.stt:
             self.stt.start()
-            if self.hotkey and not self.hotkey.start():
-                self.hotkey = None
-            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if self.hotkey else ''
-            logger.info('Listening, just start talking')
+            for hotkey in self.hotkeys:
+                hotkey.start()
+            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if MUTE_HOTKEY else ''
+            ready = f'Ready, hold {TALK_KEY.title()} to talk' if TALK_KEY else 'Listening, just start talking'
+            logger.info(ready)
             # With --verbose the log line above is already in the window
             if not console.verbose:
-                console.window.print(f'Listening, just start talking. {muting}Ctrl+C to quit', style='asuka')
+                console.window.print(f'{ready}. {muting}Ctrl+C to quit', style='asuka')
             console.listen()
         else:
             console.window.print('Type to her and press Enter, /memory to see what she remembers, exit to quit',
@@ -287,11 +299,23 @@ class ConversationManager:
         if self.stt.muted:
             self.interrupt()
 
+    def hold_to_talk(self) -> None:
+        if self.stt.muted:
+            return
+        self.stt.hold()
+        console.status.held = True
+        if self._replying:
+            self.interrupt()
+
+    def let_go(self) -> None:
+        self.stt.let_go()
+        console.status.held = False
+
     def close(self) -> None:
         self.interrupt()
         console.stop()
-        if self.hotkey:
-            self.hotkey.close()
+        for hotkey in self.hotkeys:
+            hotkey.close()
         if self.stt:
             self.stt.close()
         if self.tts:

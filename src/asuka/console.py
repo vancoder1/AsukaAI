@@ -60,6 +60,9 @@ class Status:
         self.remembering = False
         self.catching_up = False
         self.muted = False
+        # Empty when she listens all the time
+        self.talk_key = ''
+        self.held = False
 
     def hear(self, level: float) -> None:
         self.level = max(level, self.level * METER_FALL)
@@ -86,6 +89,8 @@ class Status:
             return Text.assemble(('● ', 'you'), ('hearing you  ', 'dim'), (f'"{heard}"', 'you'))
         if self.remembering:
             return self._spinning(spinner, 'remembering…')
+        if self.talk_key and not self.held:
+            return Text.assemble(('● ', 'dim'), (f'hold {self.talk_key} to talk', 'dim'))
         return Text.assemble(('● ', 'ok'), ('listening  ', 'dim'), (self.meter(), 'ok'))
 
     def _spinning(self, spinner: Spinner, text: str) -> Spinner:
