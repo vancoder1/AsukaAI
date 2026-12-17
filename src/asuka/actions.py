@@ -297,6 +297,14 @@ def _url(name: str) -> Optional[str]:
     return None
 
 
+def _folder(name: str) -> str:
+    if sys.platform == 'win32':
+        from asuka.utils import windows_folders
+        if name in windows_folders.CSIDL:
+            return windows_folders.find(windows_folders.CSIDL[name])
+    return os.path.join(os.path.expanduser('~'), name)
+
+
 def _first_video(query: str) -> Optional[str]:
     try:
         page = httpx.get('https://www.youtube.com/results', params={'search_query': query}, timeout=5,
@@ -588,8 +596,7 @@ class Actions:
         if name in VAGUE:
             return ''
         if name in FOLDERS:
-            folder = os.path.join(os.path.expanduser('~'), FOLDERS[name])
-            if not self.control.open_path(folder):
+            if not self.control.open_path(_folder(FOLDERS[name])):
                 return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)

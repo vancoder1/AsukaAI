@@ -13,29 +13,18 @@ from asuka import ROOT
 from asuka import console
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import windows_folders
 
 logger = lc.configure_logger(__name__)
 
 # From shlobj.h
 CSIDL_PROGRAMS = 0x02
 CSIDL_STARTUP = 0x07
-CSIDL_FLAG_CREATE = 0x8000
-
-
-# OneDrive and IT departments move these, so they don't come from the user folder
-def _folder(csidl: int) -> str:
-    path = ctypes.create_unicode_buffer(260)
-    result = ctypes.windll.shell32.SHGetFolderPathW(None, csidl | CSIDL_FLAG_CREATE, None, 0, path)
-    if result:
-        logger.error(f'Failed to find the folder {csidl:#x}: error {result & 0xffffffff:#x}')
-        raise OSError(f'Failed to find the folder {csidl:#x}')
-    return path.value
-
 
 ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 USER_CONFIG = os.path.join(config.CONFIG_DIR, 'config.toml')
-STARTUP_LINK = os.path.join(_folder(CSIDL_STARTUP), 'Asuka.lnk')
-START_MENU_LINK = os.path.join(_folder(CSIDL_PROGRAMS), 'Asuka.lnk')
+STARTUP_LINK = os.path.join(windows_folders.find(CSIDL_STARTUP), 'Asuka.lnk')
+START_MENU_LINK = os.path.join(windows_folders.find(CSIDL_PROGRAMS), 'Asuka.lnk')
 START = os.path.join(ROOT, 'start.bat')
 # Windows Terminal only minimizes when asked to hide, the old console window really hides
 CONHOST = os.path.join(os.environ['SystemRoot'], 'System32', 'conhost.exe')
