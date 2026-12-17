@@ -21,7 +21,7 @@ from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
-# Shorter to read than the whole path, start.bat and start.sh run from the project folder
+# Relative, it's shorter to read and the scripts start in the project folder
 LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')

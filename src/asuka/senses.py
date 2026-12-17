@@ -125,7 +125,7 @@ class Senses:
                 self._weather = weather.now(self.place)
             self._weather_error = ''
             return True
-        # A broken answer, like no temperature, comes back as one of the last three
+        # Also what a broken answer raises, like one without a temperature
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             # Once, not every minute while offline
             if str(e) != self._weather_error:

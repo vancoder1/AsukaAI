@@ -7,9 +7,9 @@ from livekit import rtc
 SAMPLE_RATE = 16000
 # The echo canceller takes exactly 10ms at a time
 FRAME = SAMPLE_RATE // 100
-# About half a second of speaker audio, older audio is no use once the mic falls that far behind
+# About half a second, older audio is no use once the mic falls behind
 MAX_PLAYED = 50
-# Frames of her voice it takes to learn the room, some of her echo gets through before that
+# Frames of her voice it needs to learn the room, some echo slips by until then
 LEARNING_FRAMES = 300
 # Frames her echo keeps coming in after she goes quiet
 ECHO_TAIL_FRAMES = 50
@@ -18,7 +18,7 @@ SOUND_LEVEL = 0.01
 
 
 class Resampler:
-    # Keeps its place between blocks, so a stream cut into 10ms pieces comes out without a click at every edge
+    # Keeps its place between blocks, else every 10ms piece starts with a click
     def __init__(self, from_rate: int, to_rate: int):
         self.step = from_rate / to_rate
         self._position = 0.0
@@ -61,11 +61,11 @@ class EchoCanceller:
         return self._her_frames < LEARNING_FRAMES and self._quiet_frames < ECHO_TAIL_FRAMES
 
     def start(self) -> None:
-        # The speaker runs from the start, audio it played before the mic opened would throw the timing off
+        # Audio played before the mic opened would throw the timing off
         self._played.clear()
         self._listening = True
 
-    # Called from the speaker's thread with everything it plays, silence included, so the timing lines up
+    # On the speaker's thread, silence comes in too so the timing lines up
     def played(self, samples: np.ndarray, sample_rate: int, latency: float) -> None:
         if not self._listening:
             return
@@ -88,7 +88,7 @@ class EchoCanceller:
                 self._quiet_frames += 1
             self.apm.process_reverse_stream(_frame(played))
         self._played_audio = self._played_audio[frames * FRAME:]
-        # Time from a sample going out to the speaker until its echo comes in from the mic, the canceller fine tunes it
+        # How long her voice takes to come back in, the canceller fine tunes it
         self.apm.set_stream_delay_ms(round((self.output_latency + latency) * 1000))
         audio = np.concatenate([self._heard_audio, samples])
         frames = len(audio) // FRAME

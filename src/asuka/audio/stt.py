@@ -28,7 +28,7 @@ INTERRUPT_AFTER = config.get('stt.interrupt_after')
 SAMPLE_RATE = 16000
 MIC_HINT = ("Check that it's plugged in and that apps are allowed to use it\n"
             'Run with --devices to see the microphones there are')
-# Voice detector chunks it takes while the echo canceller is still learning the room, her echo never lasts this long
+# Chunks it takes while the echo canceller learns, her echo is always shorter
 LEARNING_CHUNKS = 16
 # Chunks of quiet before Smart Turn gets asked, sooner than Moonshine ends a line
 QUIET_CHUNKS = 6
@@ -168,14 +168,14 @@ class STT(TranscriptEventListener):
             self._restart_stream()
 
     def _restart_stream(self) -> None:
-        # Moonshine goes over every line since the start on each update, so a long talk keeps getting slower
+        # Moonshine rereads every line on each update, so a long talk gets slower
         self.stream.stop()
         self.stream.start()
         self.started_at = time.time()
         self._voiced_spans = []
         self._fed = 0
 
-    # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
+    # On the mic's thread, so Moonshine gets the audio on another one
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
         if self.muted:
@@ -207,7 +207,7 @@ class STT(TranscriptEventListener):
     def _transcribe(self) -> None:
         while not self._closed.is_set():
             pieces = [self._heard.get()]
-            # Whatever piled up while Moonshine was busy goes in at once, so it's one update instead of several
+            # What piled up while Moonshine was busy goes in as one update
             while not self._heard.empty():
                 pieces.append(self._heard.get())
             audio = np.concatenate([piece for piece, _, _ in pieces])
@@ -258,7 +258,7 @@ class STT(TranscriptEventListener):
 
     def on_line_completed(self, event: LineCompleted) -> None:
         line = event.line
-        # Moonshine still writes down a bit of her voice the echo canceller missed, the voice detector doesn't hear it
+        # Her echo still gets written down sometimes, the voice detector never hears it
         heard = self._is_voiced(line.start_time, line.duration)
         with self._lock:
             if line.text.strip() and heard:

@@ -29,9 +29,9 @@ METER = '▁▂▃▄▅▆▇█'
 # The meter goes from silence at -60 dB to full at -10 dB
 METER_FLOOR = -60
 METER_RANGE = 50
-# How much of the last level each 10ms block of the mic keeps, so the meter falls smoothly
+# How much of the last level each 10ms keeps, so the meter falls smoothly
 METER_FALL = 0.9
-# Seconds a download has to take before it gets a bar, Moonshine reports progress even for files it already has
+# Moonshine reports progress for files it already has, so a bar waits this long
 BAR_DELAY = 0.5
 
 # Piped output on Windows would otherwise be cp1252, which has no ✓ or ✗
@@ -50,7 +50,7 @@ class Failure(RuntimeError):
 
 
 class Status:
-    # Set from the mic, Moonshine, memory and main threads, the live view reads it on each refresh
+    # Set from several threads, the live view reads it on each refresh
     def __init__(self):
         self.level = 0.0
         self.heard = ''
@@ -99,7 +99,7 @@ class _View:
         self.step_text = ''
         self.step_started = 0.0
         self.reply: Optional[str] = None
-        # Piped, 'Asuka: ' waits for her first word, so a reply that fails before it leaves no empty line
+        # Piped, 'Asuka: ' waits for her first word, a failed reply leaves no empty line
         self.reply_printed = False
         self.listening = False
         self.spinner = Spinner('dots', style='asuka')
@@ -129,7 +129,7 @@ class _View:
     def _reply_lines(self, text: str) -> Text:
         reply = Text.assemble(('Asuka: ', 'asuka'), text)
         lines = reply.wrap(window, window.width)
-        # A reply taller than the window would push the status line off, the whole of it prints when it's done
+        # A reply taller than the window would push the status line off
         room = max(window.height - 3, 1)
         if len(lines) > room:
             return Text('\n').join(lines[-room:])

@@ -25,7 +25,7 @@ ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 PORTRAIT = os.path.join(ROOT, 'assets', 'portrait.png')
 SYSTEM_DEFAULT = 'System default'
 CITIES = {'Guess it from my internet address': '', 'No weather': 'none'}
-# Tried with her and small enough for most computers, the rest of the library can be typed in
+# Small enough for most computers, any other can be typed in
 MODELS = ['MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K', 'gemma4:e4b', 'llama3.2', 'llama3.2:1b']
 STT_MODELS = {'Most accurate': 'medium-streaming', 'Quicker': 'small-streaming',
               'Quickest, for slow computers': 'tiny-streaming'}

@@ -23,7 +23,7 @@ def _stt_model() -> None:
         with console.bar(f'STT model {STT_MODEL}', sized=False) as update:
             get_model_for_language(STT_LANGUAGE, string_to_model_arch(STT_MODEL),
                                    on_progress=lambda done, _: update(done, 1))
-    # ValueError is a model name it doesn't know, OSError a download that didn't go through
+    # ValueError is an unknown model name, OSError a download that failed
     except (MoonshineError, ValueError, OSError) as e:
         logger.error(f'Failed to download STT model {STT_MODEL}: {e}')
         raise console.Failure(f'Failed to download STT model {STT_MODEL}', offline.hint())
@@ -43,7 +43,7 @@ def _downloads() -> List[Tuple[str, str, Callable[[], None]]]:
 
 def download_all() -> bool:
     downloads = _downloads()
-    # Without Ollama the speech models can still be got now, the language model on the first start
+    # The speech models don't need Ollama, the rest waits for the first start
     if ollama_service.is_missing():
         logger.warning(f"Ollama isn't installed, so {ai_model.LLAMA_MODEL} gets downloaded on the first start "
                        f'after you install it from https://ollama.com/download')

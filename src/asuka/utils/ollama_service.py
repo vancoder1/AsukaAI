@@ -16,12 +16,12 @@ logger = lc.configure_logger(__name__)
 # Seconds Ollama gets to answer after it was started
 START_TIMEOUT = 30
 POLL_GAP = 0.5
-# What OLLAMA_HOST can be and still mean the Ollama on this computer that its app starts
+# Every OLLAMA_HOST that still means the Ollama app on this computer
 LOCAL_HOSTS = ('', '127.0.0.1', '127.0.0.1:11434', 'localhost', 'localhost:11434', '0.0.0.0', '0.0.0.0:11434')
 WINDOWS_APP = (os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Ollama', 'ollama app.exe')
                if sys.platform == 'win32' else '')
 MAC_APP = '/Applications/Ollama.app'
-# Ollama's Linux installer runs it as a service with its own models folder, a second one by hand wouldn't see them
+# The Linux service has its own models folder, a second one wouldn't see them
 SERVICE_FILE = '/etc/systemd/system/ollama.service'
 # Only there while systemd runs, WSL can have the service without it
 SYSTEMD = '/run/systemd/system'
