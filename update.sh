@@ -46,6 +46,7 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
     echo "Updating dependencies..."
     uv sync --locked || {
         echo "[ERROR] Dependency update failed"
+        echo "[HELP] Close Asuka if she's running, then run this again"
         exit 1
     }
     echo "Update complete!"
