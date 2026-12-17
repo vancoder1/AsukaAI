@@ -291,14 +291,11 @@ class TTS:
         old_player = self.player
         try:
             self.player = self._initialize_player()
-        except RuntimeError:
+        except console.Failure:
             return False
         # Opening a bluetooth device can take a while, that time doesn't count
         self._last_play_at = time.time()
-        try:
-            old_player.close()
-        except sd.PortAudioError as e:
-            logger.error(f'Failed to close the old audio output: {e}')
+        old_player.close()
         return True
 
     def stop(self) -> None:
