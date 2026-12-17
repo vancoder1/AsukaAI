@@ -43,7 +43,7 @@ void main() {
 
     float down = clamp((place.y - kind.w) / 520.0, 0.0, 1.0);
     float loose = kind.z * down * down;
-    p.x += loose * (hair.x + hair.y * sin(hair.z * 1.3 + place.y * 0.009 + layer));
+    p.x += loose * (hair.x + hair.y * sin(hair.z + place.y * 0.009 + layer));
     p.y -= loose * abs(hair.x) * 0.12;
 
     float chest = 1.0 - smoothstep(430.0, 980.0, p.y);

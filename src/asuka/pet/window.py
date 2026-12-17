@@ -41,6 +41,7 @@ user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 
 class PetWindow:
     def __init__(self, size: int, place_file: str):
+        self.size = size
         self.place_file = place_file
         self.body = motion.Motion()
         self._message = ('asleep', 'neutral', 0.0, False)
@@ -53,24 +54,22 @@ class PetWindow:
         self._placed: Optional[Tuple[int, int]] = None
         self._cursor = (0, 0)
         self._in_front: Optional[int] = None
-        self.window = self._initialize_window(size)
+        # The middle of her where she was put down last
+        self._put = self._read_place()
+        self.window = self._initialize_window()
         self.painter = painter.Painter(moderngl.create_context())
 
-    def _initialize_window(self, size: int) -> Any:
+    def _initialize_window(self) -> Any:
         glfw.init()
         for hint, value in ((glfw.VISIBLE, False), (glfw.DECORATED, False), (glfw.RESIZABLE, False),
                             (glfw.FLOATING, True), (glfw.FOCUS_ON_SHOW, False), (glfw.TRANSPARENT_FRAMEBUFFER, True),
                             (glfw.CONTEXT_VERSION_MAJOR, 3), (glfw.CONTEXT_VERSION_MINOR, 3)):
             glfw.window_hint(hint, value)
-        x = self._read_place()
-        monitor = self._monitor_at(x)
-        left, _, width, height = glfw.get_monitor_workarea(monitor)
-        self.height = min(round(size * glfw.get_monitor_content_scale(monitor)[0]), height)
-        self.width = round(self.height * painter.VIEW_WIDTH / painter.VIEW_HEIGHT)
-        self.scale = self.height / painter.VIEW_HEIGHT
-        self.x = left + width - self.width if x is None else x
-        self._stand_on(monitor)
+        self._stand()
         window = glfw.create_window(self.width, self.height, 'Asuka', None, None)
+        if not window:
+            raise RuntimeError('Failed to open her window, it needs OpenGL 3.3')
+        self._drawn_size = self.width, self.height
         self._hide_from_taskbar(glfw.get_win32_window(window))
         glfw.make_context_current(window)
         glfw.swap_interval(0)
@@ -83,30 +82,38 @@ class PetWindow:
         style = style & ~WS_EX_APPWINDOW | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
         user32.SetWindowLongPtrW(handle, GWL_EXSTYLE, style)
 
-    def _monitor_at(self, x: Optional[float]) -> Any:
-        for monitor in glfw.get_monitors():
-            left, _, width, _ = glfw.get_monitor_workarea(monitor)
-            if x is not None and left <= x < left + width:
-                return monitor
-        return glfw.get_primary_monitor()
+    # Over the taskbar she isn't on any of them, so it's the closest
+    def _closest_monitor(self, x: float, y: float) -> Any:
+        def away(monitor: Any) -> float:
+            left, top, width, height = glfw.get_monitor_workarea(monitor)
+            return math.hypot(max(left - x, 0, x - left - width), max(top - y, 0, y - top - height))
+        return min(glfw.get_monitors(), key=away)
 
-    def _stand_on(self, monitor: Any) -> None:
+    # Always from where she was put, so she goes back once an unplugged screen is there again
+    def _stand(self) -> None:
+        monitor = self._closest_monitor(*self._put)
         left, top, width, height = glfw.get_monitor_workarea(monitor)
-        self.x = max(left, min(self.x, left + width - self.width))
+        self.height = min(round(self.size * glfw.get_monitor_content_scale(monitor)[0]), height)
+        self.width = round(self.height * painter.VIEW_WIDTH / painter.VIEW_HEIGHT)
+        self.scale = self.height / painter.VIEW_HEIGHT
+        self.x = max(left, min(self._put[0] - self.width / 2, left + width - self.width))
         self.floor = top + height - self.height
         self.y = self.floor
 
-    def _read_place(self) -> Optional[float]:
+    def _read_place(self) -> Tuple[float, float]:
         try:
             with open(self.place_file, encoding='utf-8') as file:
-                return json.load(file)['x']
+                place = json.load(file)
+            # Older versions only saved her left side
+            return (place['x'], place['y']) if 'y' in place else (place['x'] + self.size / 2, 0)
         # Cut off when the computer went down in the middle of saving it
-        except (FileNotFoundError, ValueError):
-            return None
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            # The right corner of the main screen
+            return math.inf, math.inf
 
     def _save_place(self) -> None:
         with open(self.place_file, 'w', encoding='utf-8') as file:
-            json.dump({'x': round(self.x)}, file)
+            json.dump({'x': round(self._put[0]), 'y': round(self._put[1])}, file)
 
     def _listen(self) -> None:
         for line in sys.stdin:
@@ -128,9 +135,10 @@ class PetWindow:
                 self.body.poke(*self._on_drawing(*self._cursor))
 
     def _drop(self) -> None:
-        dropped_at = self.y
-        self._stand_on(self._monitor_at(self.x + self.width / 2))
-        self.body.height = max(0.0, (self.floor - dropped_at) / self.scale + HOP_ROOM)
+        feet = self.y + self.height
+        self._put = self.x + self.width / 2, self.y + self.height / 2
+        self._stand()
+        self.body.height = max(0.0, (self.floor + self.height - feet) / self.scale + HOP_ROOM)
         self.body.held = False
         self._save_place()
 
@@ -182,9 +190,9 @@ class PetWindow:
         if time.perf_counter() - self._checked_at < 1:
             return
         self._checked_at = time.perf_counter()
-        # The taskbar or the resolution can change while she stands there
-        if not self.body.held and not self.body.height:
-            self._stand_on(self._monitor_at(self.x + self.width / 2))
+        # The taskbar or the resolution can change while she stands there, and a screen that's off can leave none
+        if glfw.get_monitors() and not self.body.held and not self.body.height:
+            self._stand()
         self._look_at_window()
         state = ctypes.c_int()
         shell32.SHQueryUserNotificationState(ctypes.byref(state))
@@ -224,6 +232,11 @@ class PetWindow:
     def _draw(self) -> None:
         if not self.body.held:
             self.y = self.floor - max(0.0, self.body.height - HOP_ROOM) * self.scale
+        size = self.width, self.height
+        if size != self._drawn_size:
+            glfw.set_window_size(self.window, *size)
+            self.painter.context.viewport = 0, 0, *size
+            self._drawn_size = size
         place = round(self.x), round(self.y)
         if place != self._placed:
             glfw.set_window_pos(self.window, *place)
