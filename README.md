@@ -119,7 +119,7 @@ On Windows she stands on the taskbar while she runs, except with `--mute` or `--
 - Move the cursor back and forth over her head to pet her, that makes up for the pokes.
 - Right-click her to mute the mic.
 
-She hides while a game or a video is fullscreen. She needs a graphics driver with OpenGL 3.3, which some virtual machines and remote desktops don't have. `pet.show = false` turns her off.
+She stays in front of fullscreen games and videos too. Only a game that has the screen all to itself covers her, set it to borderless to see her. She needs a graphics driver with OpenGL 3.3, which some virtual machines and remote desktops don't have. `pet.show = false` turns her off.
 
 Outside of text mode she's in the **tray** too, with a green dot while she listens and a yellow one while the mic is muted. Click it to hide or show her window. Right-click it for her settings, to have her start with Windows, or to quit. Started from Windows Terminal, her window gets minimized instead of hidden.
 
