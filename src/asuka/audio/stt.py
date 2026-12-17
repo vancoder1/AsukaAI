@@ -90,7 +90,6 @@ class STT(TranscriptEventListener):
         self._closed = threading.Event()
         self._lines: List[str] = []
         self._audio = np.zeros(0, dtype=np.float32)
-        self._speech_start = 0.0
         self._speech_end = 0.0
         self._timer: Optional[threading.Timer] = None
         self._lock = threading.Lock()
@@ -297,8 +296,6 @@ class STT(TranscriptEventListener):
         heard = self._is_voiced(line.start_time, line.duration)
         with self._lock:
             if line.text.strip() and heard:
-                if not self._lines:
-                    self._speech_start = self.started_at + line.start_time
                 self._lines.append(line.text.strip())
                 self._speech_end = self.started_at + line.start_time + line.duration
                 self._audio = np.concatenate([self._audio, np.asarray(line.audio_data, dtype=np.float32)])
@@ -322,7 +319,7 @@ class STT(TranscriptEventListener):
                 self._timer.cancel()
                 self._timer = None
             text = ' '.join(self._lines)
-            speech_start, speech_end = self._speech_start, self._speech_end
+            speech_end = self._speech_end
             self._lines = []
             self._audio = np.zeros(0, dtype=np.float32)
             self._recent.clear()
@@ -330,7 +327,7 @@ class STT(TranscriptEventListener):
             console.status.waiting = False
         # Half a sentence from before the mic got muted
         if text and not self.muted:
-            self.on_turn(text, speech_start, speech_end)
+            self.on_turn(text, speech_end)
 
     def close(self) -> None:
         with self._lock:
