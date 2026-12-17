@@ -12,6 +12,7 @@ from urllib.parse import quote_plus
 
 import httpx
 import mss
+import mss.tools
 
 from asuka import memory
 from asuka.memory import Chat
@@ -809,9 +810,12 @@ class Actions:
         folder = os.path.join(os.path.expanduser('~'), 'Pictures', 'Screenshots')
         path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
         try:
+            folder = os.path.join(_folder('Pictures'), 'Screenshots')
+            path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
             os.makedirs(folder, exist_ok=True)
             with mss.MSS() as grab:
-                grab.shot(mon=1, output=path)
+                shot = grab.grab(grab.primary_monitor)
+            mss.tools.to_png(shot.rgb, shot.size, output=path)
         except (mss.exception.ScreenShotError, OSError) as e:
             logger.error(f'Failed to take a screenshot: {e}')
             return "They asked you for a screenshot, but you couldn't take one"
