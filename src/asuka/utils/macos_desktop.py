@@ -52,6 +52,11 @@ def front_app() -> Optional[Tuple[str, str, bool]]:
     return (name, '', False) if name and name != OWN_APP else None
 
 
+# Not known here, so she looks at the main screen
+def front_spot() -> Optional[Tuple[int, int]]:
+    return None
+
+
 def idle_seconds() -> Optional[float]:
     found = re.search(r'"HIDIdleTime" = (\d+)', _run(['ioreg', '-c', 'IOHIDSystem', '-d', '4']))
     # In nanoseconds

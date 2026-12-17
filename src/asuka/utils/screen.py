@@ -1,6 +1,6 @@
 import io
 import re
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
 
 import mss
 from PIL import Image
@@ -25,16 +25,27 @@ def wanted(text: str) -> bool:
     return bool(LOOK.search(text.strip()))
 
 
-def capture() -> Optional[bytes]:
+def _screen_at(grab: mss.MSS, spot: Optional[Tuple[int, int]]) -> Dict[str, Any]:
+    # Number 0 is all of them together
+    for screen in grab.monitors[1:]:
+        if spot and 0 <= spot[0] - screen['left'] < screen['width'] and 0 <= spot[1] - screen['top'] < screen['height']:
+            return screen
+    return grab.primary_monitor
+
+
+# Only the screen with that spot, with two in the picture she mixes them up
+def capture(spot: Optional[Tuple[int, int]] = None) -> Optional[bytes]:
     try:
         with mss.MSS() as grab:
-            # Only the main screen, number 0 is all of them together
-            shot = grab.grab(grab.monitors[1] if len(grab.monitors) > 1 else grab.monitors[0])
+            shot = grab.grab(_screen_at(grab, spot))
     # Wayland doesn't allow it, and macOS until the terminal gets Screen Recording
     except mss.exception.ScreenShotError as e:
         logger.error(f'Failed to take a screenshot: {e}')
         return None
-    image = Image.frombytes('RGB', shot.size, shot.rgb)
+    return shrink(Image.frombytes('RGB', shot.size, shot.rgb))
+
+
+def shrink(image: Image.Image) -> bytes:
     image.thumbnail((SIZE, SIZE))
     buffer = io.BytesIO()
     image.save(buffer, 'JPEG', quality=80)

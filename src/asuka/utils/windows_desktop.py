@@ -15,8 +15,9 @@ from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-# From winuser.h
+# From winuser.h and dwmapi.h
 GA_ROOTOWNER = 3
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
 # The desktop and the taskbar
 SHELL_WINDOWS = {'Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'}
 # Lines like "name"  "Ready or Not" in Steam's own files
@@ -31,12 +32,14 @@ class LastInputInfo(ctypes.Structure):
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 version = ctypes.WinDLL('version', use_last_error=True)
+dwmapi = ctypes.WinDLL('dwmapi')
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetAncestor.restype = wintypes.HWND
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
 kernel32.GetConsoleWindow.restype = wintypes.HWND
 kernel32.GetTickCount.restype = wintypes.DWORD
 version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p),
@@ -137,14 +140,31 @@ def app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
     return _description(exe) or os.path.splitext(name)[0], False
 
 
-def front_app() -> Optional[Tuple[str, str, bool]]:
+def _front_window() -> Optional[int]:
     window = user32.GetForegroundWindow()
     if not window or window == OWN_WINDOW:
         return None
     buffer = ctypes.create_unicode_buffer(512)
     user32.GetClassNameW(window, buffer, len(buffer))
-    if buffer.value in SHELL_WINDOWS:
+    return None if buffer.value in SHELL_WINDOWS else window
+
+
+# The middle of the window in front, in real pixels whatever the scaling is
+def front_spot() -> Optional[Tuple[int, int]]:
+    window = _front_window()
+    area = wintypes.RECT()
+    # It gives an error code back, 0 is fine
+    if not window or dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(area),
+                                                  ctypes.sizeof(area)):
         return None
+    return (area.left + area.right) // 2, (area.top + area.bottom) // 2
+
+
+def front_app() -> Optional[Tuple[str, str, bool]]:
+    window = _front_window()
+    if not window:
+        return None
+    buffer = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(window, buffer, len(buffer))
     if not buffer.value:
         return None

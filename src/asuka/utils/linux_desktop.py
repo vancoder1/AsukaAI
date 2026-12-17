@@ -54,6 +54,11 @@ def front_app() -> Optional[Tuple[str, str, bool]]:
     return (name.group(1), title.group(1) if title else '', False) if name else None
 
 
+# Not known here, so she looks at the main screen
+def front_spot() -> Optional[Tuple[int, int]]:
+    return None
+
+
 def idle_seconds() -> Optional[float]:
     if X11 and XPRINTIDLE:
         text = _run(['xprintidle'])
