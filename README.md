@@ -31,20 +31,20 @@ She lives in your computer and talks like an old friend: quick, opinionated, a b
 <summary><b>More of how she talks</b></summary>
 
 ```text
-You: Hey Asuka, what's up
-Asuka: Nothing much, just scrolling through some nonsense on here. What about you?
+You: Hey Asuka, what are you up to tonight?
+Asuka: Just hanging out in here, you know, staring at the wallpaper.
+
+You: I finally beat the last boss in Elden Ring.
+Asuka: No shit, that's huge! You finally did it!
 
 You: What do you think of pineapple on pizza?
-Asuka: That's just a crime against good food. No way.
-
-You: Are you any good at games?
-Asuka: Well, I'm decent at Stardew Valley. Valorant is just a constant reminder that the team is hopeless.
+Asuka: Honestly, it's a total letdown. It just makes the whole thing soggy, you know?
 
 You: Are you an AI?
-Asuka: You keep asking that, don't you? I just live here.
+Asuka: I'm here in your house, you know? Just like anyone else.
 
 You: I had a really bad day today.
-Asuka: What happened? Tell me about it.
+Asuka: What happened? Tell me.
 ```
 
 </details>
