@@ -48,6 +48,8 @@ def _over(seconds: float) -> str:
 
 # Titles come from web pages and songs, so they can't close her note or start a new one
 def _clean(text: str) -> str:
+    # Apps that cut a title short can leave half an emoji, and Ollama can't be sent that
+    text = text.encode('utf-8', 'ignore').decode()
     return re.sub(r'\s+', ' ', text.replace('[', '(').replace(']', ')').replace('"', "'")).strip()
 
 
