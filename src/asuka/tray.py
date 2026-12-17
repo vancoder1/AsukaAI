@@ -161,6 +161,14 @@ class Tray:
             return
         self._settings = subprocess.Popen([sys.executable, '-m', 'asuka.settings_window'], cwd=ROOT,
                                           creationflags=subprocess.CREATE_NO_WINDOW)
+        threading.Thread(target=self._wait_for_settings, args=(self._settings,), daemon=True).start()
+
+    def _wait_for_settings(self, settings: subprocess.Popen) -> None:
+        if settings.wait():
+            logger.error('Failed to open her settings')
+            self.icon.notify('There may be a mistake in config/config.toml', "Her settings didn't open")
+        # Starting with Windows can be changed there too
+        self.icon.update_menu()
 
     def _open_config(self) -> None:
         if not os.path.exists(USER_CONFIG):
