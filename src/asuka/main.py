@@ -184,7 +184,7 @@ class ConversationManager:
                 text, speech_end = self.turns.get(timeout=0.1)
                 break
             except queue.Empty:
-                continue
+                self.stt.check_mic()
         # Everything said while she was busy gets one answer, not one each
         while not self.turns.empty():
             more, speech_end = self.turns.get()

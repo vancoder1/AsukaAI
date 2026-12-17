@@ -42,6 +42,10 @@ SURE = 0.9
 KEYTERM_BOOST = 4
 # At most this, so a short word over her voice still starts a line
 LINE_THRESHOLD = 0.3
+# Seconds without a call from the mic before it counts as gone, and between tries to open it again
+MIC_TIMEOUT = 2.0
+# Samples a stream can take before it starts over, each update goes over all of them again
+LONG_STREAM = 60 * SAMPLE_RATE
 
 
 class STT(TranscriptEventListener):
@@ -70,6 +74,8 @@ class STT(TranscriptEventListener):
         self.muted = False
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
+        self._heard_at = 0.0
+        self._opened_at = 0.0
         self._voiced = 0
         self._quiet = 0
         self._spoke = False
@@ -155,13 +161,35 @@ class STT(TranscriptEventListener):
         self.stream.start()
         self.worker.start()
         try:
-            self.mic = self._initialize_mic()
-            self.echo_canceller.start()
-            self.mic.start()
+            self._open_mic()
         except sd.PortAudioError as e:
             logger.error(f'Failed to open the microphone: {e}')
             raise console.Failure('Failed to open the microphone', MIC_HINT)
         self.started_at = time.time()
+
+    def _open_mic(self) -> None:
+        try:
+            self.mic = self._initialize_mic()
+            self.echo_canceller.start()
+            self.mic.start()
+        finally:
+            self._opened_at = time.time()
+
+    # A mic that got unplugged only goes quiet, nothing else tells
+    def check_mic(self) -> None:
+        if time.time() - max(self._heard_at, self._opened_at) < MIC_TIMEOUT:
+            return
+        # Said once, it can stay unplugged for hours
+        if self._heard_at > self._opened_at:
+            logger.error('The microphone stopped, opening it again until it works...')
+        if self.mic:
+            self.mic.close()
+            self.mic = None
+        try:
+            self._open_mic()
+        # Still unplugged, the next try comes soon
+        except sd.PortAudioError:
+            pass
 
     def restart(self) -> None:
         with self._stream_lock:
@@ -177,6 +205,7 @@ class STT(TranscriptEventListener):
 
     # Runs on the microphone's thread, so it only does the quick part and Moonshine gets the audio on its own thread
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
+        self._heard_at = time.time()
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
         if self.muted:
             audio = np.zeros_like(audio)
