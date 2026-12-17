@@ -32,6 +32,7 @@ MONITOR_DEFAULTTONEAREST = 2
 # From dwmapi.h
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
 DWMWA_CLOAKED = 14
+STORE_WINDOWS = ('ApplicationFrameWindow', 'Windows.UI.Core.CoreWindow')
 # From windef.h, positions in real pixels on every screen
 PER_MONITOR_AWARE_V2 = -4
 CREATE_NO_WINDOW = 0x08000000
@@ -168,8 +169,8 @@ def open_path(path: str) -> bool:
 
 def open_app(name: str) -> Optional[str]:
     found = actions.best_match(name, list(_apps))
-    if not found and time.time() - _apps_read_at > APPS_GAP:
-        # Installed since the list was read
+    # Installed since the list was read, a website never is
+    if not found and '.' not in name and time.time() - _apps_read_at > APPS_GAP:
         found = actions.best_match(name, list(apps()))
     if not found:
         return None
@@ -195,8 +196,10 @@ def _windows() -> List[int]:
     return found
 
 
-# Store apps keep a window nobody sees after they close
+# Store apps keep a hidden window after they close, the rest are cloaked on another desktop
 def _is_cloaked(window: int) -> bool:
+    if _class(window) not in STORE_WINDOWS:
+        return False
     cloaked = wintypes.DWORD()
     dwmapi.DwmGetWindowAttribute(window, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
     return bool(cloaked.value)

@@ -286,11 +286,13 @@ def best_match(name: str, names: List[str]) -> Optional[str]:
         own = re.findall(r'[a-z0-9]+', candidate.lower())
         inside = any(own[i:i + len(words)] == words for i in range(len(own)))
         # Shorter names win, Minecraft is more likely the launcher than Minecraft Dungeons II
-        score = 1 + len(words) / len(own) if inside else difflib.SequenceMatcher(None, wanted, simple).ratio()
+        # google.com is the website, not Google Chrome
+        close = 0.0 if '.' in name else difflib.SequenceMatcher(None, wanted, simple).ratio()
+        score = 1 + len(words) / len(own) if inside else close
         if score > best_score:
             best, best_score = candidate, score
-    # Any lower and Teams is also Steam
-    return best if best_score >= 0.85 else None
+    # Teams and Steam are exactly this close
+    return best if best_score > 0.8 else None
 
 
 def _url(name: str) -> Optional[str]:
@@ -624,7 +626,7 @@ class Actions:
     def _close(self, what: str, when: str, level: Optional[int]) -> str:
         closed = self.control.close_app(None if _is_this(what) else what)
         if not closed:
-            return f"They asked you to close {what or 'the app in front'}, but you couldn't find it open"
+            return f"They asked you to close {what or 'the app in front'}, but you couldn't, most likely it isn't open"
         return f'You closed {closed} for them'
 
     def _arrange(self, what: str, how: str, done: str) -> str:
