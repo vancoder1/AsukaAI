@@ -137,6 +137,9 @@ def app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
     # Store apps like Settings all run inside this one, their title is the name
     if name.lower() == 'applicationframehost.exe':
         return title, False
+    # Java games like Minecraft too, they all run as OpenJDK Platform binary
+    if name.lower() in ('java.exe', 'javaw.exe'):
+        return title, False
     return _description(exe) or os.path.splitext(name)[0], False
 
 

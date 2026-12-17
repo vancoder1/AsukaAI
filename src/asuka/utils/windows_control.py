@@ -2,6 +2,7 @@ import asyncio
 import ctypes
 import json
 import os
+import re
 import subprocess
 import time
 from ctypes import wintypes
@@ -36,7 +37,13 @@ STORE_WINDOWS = ('ApplicationFrameWindow', 'Windows.UI.Core.CoreWindow')
 PER_MONITOR_AWARE_V2 = -4
 CREATE_NO_WINDOW = 0x08000000
 # The @() keeps it a list when there's only one app
-APPS_SCRIPT = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-StartApps)'
+APPS_SCRIPT = ('[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+               '$apps = (New-Object -ComObject Shell.Application).NameSpace("shell:AppsFolder").Items() | '
+               'ForEach-Object { @{Name = $_.Name; AppID = $_.Path; '
+               'Target = $_.ExtendedProperty("System.Link.TargetParsingPath"); '
+               'Arguments = $_.ExtendedProperty("System.Link.Arguments")} }; ConvertTo-Json -Compress @($apps)')
+# By its file too, the name can be in any language
+UNINSTALLER = re.compile(r'\buninstall\b|\\unins[^\\]*$|msiexec\.exe /x', re.I)
 # Fails with no output on screens Windows can't dim, like most desktop monitors
 BRIGHTNESS_SCRIPT = ('$ErrorActionPreference = "Stop"; '
                      '$screen = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods; '
@@ -91,12 +98,17 @@ def _powershell(script: str) -> Optional[str]:
     return result.stdout.strip()
 
 
+def _is_uninstaller(app: Dict[str, Optional[str]]) -> bool:
+    runs = f'{app["Target"] or ""} {app["Arguments"] or ""}'.strip()
+    return bool(UNINSTALLER.search(app['Name']) or UNINSTALLER.search(runs))
+
+
 def apps() -> Dict[str, str]:
     global _apps, _apps_read_at
     found = _powershell(APPS_SCRIPT)
     if found:
         _apps_read_at = time.time()
-        _apps = {app['Name']: app['AppID'] for app in json.loads(found)}
+        _apps = {app['Name']: app['AppID'] for app in json.loads(found) if not _is_uninstaller(app)}
     return _apps
 
 

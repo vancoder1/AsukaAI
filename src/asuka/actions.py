@@ -8,7 +8,7 @@ import threading
 import time
 import webbrowser
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote
 
 import httpx
 import mss
@@ -172,7 +172,7 @@ SEVERAL = re.compile(r'\b(all|both|every|everything|timers|reminders|alarms)\b',
 EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
-         'the window', 'program', 'this app', 'this game'}
+         'the window', 'program', 'this app', 'this game', 'page', 'website', 'site', 'tab', 'link'}
 # Only what she found goes into the chat, the pages themselves would fill it up
 ANSWER_PROMPT = ('{found}\n\nAnswer the question in one or two short sentences, only from what is above and never from '
                  'memory. The newest wins when they disagree. Say the names, dates and numbers, but not where they are from. '
@@ -337,6 +337,26 @@ def _url(name: str) -> Optional[str]:
     name = re.sub(' dot ', '.', name.strip(), flags=re.I)
     if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name, re.I):
         return name if re.match('https?://', name, re.I) else f'https://{name}'
+    return None
+
+
+# DuckDuckGo finds a site for anything, so it only counts when its address has the name they said
+def _site(name: str) -> Optional[str]:
+    try:
+        page = httpx.get('https://duckduckgo.com/', params={'q': f'!ducky {name}'}, timeout=5,
+                         headers={'User-Agent': 'Mozilla/5.0'}).text
+    except httpx.HTTPError as e:
+        logger.error(f'Failed to look for the website: {e}')
+        return None
+    found = re.search(r'uddg=([^&"\']+)', page)
+    if not found:
+        return None
+    url = unquote(found.group(1))
+    host, _, path = re.sub(r'^https?://', '', url.lower()).partition('/')
+    host = host.split('.')
+    words = re.findall(r'[a-z0-9]+', name.lower())
+    if _simple(name) in host or (set(words) & set(host) and set(words) <= {*host, *re.findall(r'[a-z0-9]+', path)}):
+        return url
     return None
 
 
@@ -664,10 +684,16 @@ class Actions:
         if url and not offline.active:
             webbrowser.open(url)
             return f'You opened {what} in their browser'
+        # A game without a shortcut can still be open
+        front = self.control.arrange(what, 'front') if 'front' in ACTIONS else None
+        if front:
+            return f'You brought {front} to the front for them, it was open already'
         if offline.active:
             return self._cant(f"open {what}, which isn't an app on their computer")
-        # Straight to the first result, for sites like YouTube or Reddit
-        webbrowser.open(f'https://duckduckgo.com/?q={quote_plus("!ducky " + what)}')
+        site = _site(what)
+        if not site:
+            return f"They asked you to open {what}, but you couldn't find an app or a website called that"
+        webbrowser.open(site)
         return f"You opened the website for {what}, it isn't an app on their computer"
 
     def _close(self, what: str, when: str, level: Optional[int]) -> str:
