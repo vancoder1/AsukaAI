@@ -192,11 +192,12 @@ class ConversationManager:
         self.stt.restart()
         return text, speech_end
 
-    def _on_turn(self, text: str, speech_start: float, speech_end: float) -> None:
-        self.turns.put((text, speech_end))
+    def _on_turn(self, text: str, speech_end: float) -> None:
         # Talking that started just before her reply did never got to stop it
         if self._replying:
             self.interrupt()
+        # Last, or she could stop the reply to this one
+        self.turns.put((text, speech_end))
 
     # Runs on the timer's own thread
     def _on_alarm(self, text: str) -> None:

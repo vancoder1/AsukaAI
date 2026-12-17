@@ -77,7 +77,7 @@ class STT(TranscriptEventListener):
         self._heard_at = 0.0
         self._opened_at = 0.0
         self._voiced = 0
-        self._quiet = 0
+        self._quiet = QUIET_CHUNKS
         self._spoke = False
         self._talking = False
         self._recent = collections.deque(maxlen=RECENT_BLOCKS)
@@ -192,6 +192,9 @@ class STT(TranscriptEventListener):
             pass
 
     def restart(self) -> None:
+        # Someone's already talking again, that would cut their sentence in two
+        if self._quiet < QUIET_CHUNKS:
+            return
         with self._stream_lock:
             self._restart_stream()
 
