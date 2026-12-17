@@ -22,7 +22,7 @@ logger = lc.configure_logger(__name__)
 WM_CLOSE = 0x0010
 GW_OWNER = 4
 VK_LWIN = 0x5B
-VK_D = 0x44
+VK_M = 0x4D
 KEYEVENTF_KEYUP = 0x0002
 SW_MAXIMIZE = 3
 SW_MINIMIZE = 6
@@ -31,6 +31,8 @@ SWP_NOZORDER = 0x0004
 MONITOR_DEFAULTTONEAREST = 2
 # From dwmapi.h
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
+DWMWA_CLOAKED = 14
+STORE_WINDOWS = ('ApplicationFrameWindow', 'Windows.UI.Core.CoreWindow')
 # From windef.h, positions in real pixels on every screen
 PER_MONITOR_AWARE_V2 = -4
 CREATE_NO_WINDOW = 0x08000000
@@ -93,9 +95,9 @@ def _powershell(script: str) -> Optional[str]:
 
 def apps() -> Dict[str, str]:
     global _apps, _apps_read_at
-    _apps_read_at = time.time()
     found = _powershell(APPS_SCRIPT)
     if found:
+        _apps_read_at = time.time()
         _apps = {app['Name']: app['AppID'] for app in json.loads(found)}
     return _apps
 
@@ -167,8 +169,8 @@ def open_path(path: str) -> bool:
 
 def open_app(name: str) -> Optional[str]:
     found = actions.best_match(name, list(_apps))
-    if not found and time.time() - _apps_read_at > APPS_GAP:
-        # Installed since the list was read
+    # Installed since the list was read, a website never is
+    if not found and '.' not in name and time.time() - _apps_read_at > APPS_GAP:
         found = actions.best_match(name, list(apps()))
     if not found:
         return None
@@ -186,12 +188,21 @@ def _windows() -> List[int]:
     def add(window: int, _: int) -> bool:
         if (user32.IsWindowVisible(window) and user32.GetWindowTextLengthW(window)
                 and not user32.GetWindow(window, GW_OWNER) and window != desktop.OWN_WINDOW
-                and _class(window) not in desktop.SHELL_WINDOWS):
+                and _class(window) not in desktop.SHELL_WINDOWS and not _is_cloaked(window)):
             found.append(window)
         return True
 
     user32.EnumWindows(EnumWindowsProc(add), 0)
     return found
+
+
+# Store apps keep a hidden window after they close, the rest are cloaked on another desktop
+def _is_cloaked(window: int) -> bool:
+    if _class(window) not in STORE_WINDOWS:
+        return False
+    cloaked = wintypes.DWORD()
+    dwmapi.DwmGetWindowAttribute(window, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+    return bool(cloaked.value)
 
 
 def _class(window: int) -> str:
@@ -225,8 +236,10 @@ def close_app(name: Optional[str]) -> Optional[str]:
     found = _find(name)
     if not found:
         return None
-    for window in found[1]:
-        user32.PostMessageW(window, WM_CLOSE, 0, 0)
+    # Windows doesn't let her touch apps that run as admin
+    if not any([user32.PostMessageW(window, WM_CLOSE, 0, 0) for window in found[1]]):
+        logger.error(f'Failed to close {found[0]}: {ctypes.get_last_error()}')
+        return None
     return found[0]
 
 
@@ -259,7 +272,7 @@ def arrange(name: Optional[str], how: str) -> Optional[str]:
     app, (window, *_) = found
     if how == 'minimize':
         user32.ShowWindow(window, SW_MINIMIZE)
-        return app
+        return app if user32.IsIconic(window) else None
     if user32.IsIconic(window) or (how in ('left', 'right') and user32.IsZoomed(window)):
         user32.ShowWindow(window, SW_RESTORE)
     if how == 'maximize':
@@ -284,7 +297,8 @@ def sleep() -> None:
         logger.error(f'Failed to put the computer to sleep: {ctypes.get_last_error()}')
 
 
+# Win+D would bring everything back the second time
 def show_desktop() -> bool:
-    for key, flags in ((VK_LWIN, 0), (VK_D, 0), (VK_D, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)):
+    for key, flags in ((VK_LWIN, 0), (VK_M, 0), (VK_M, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)):
         user32.keybd_event(key, 0, flags, 0)
     return True

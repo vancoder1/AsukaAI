@@ -28,8 +28,7 @@ def wanted(text: str) -> bool:
 def capture() -> Optional[bytes]:
     try:
         with mss.MSS() as grab:
-            # Only the main screen, number 0 is all of them together
-            shot = grab.grab(grab.monitors[1] if len(grab.monitors) > 1 else grab.monitors[0])
+            shot = grab.grab(grab.primary_monitor)
     # Wayland doesn't allow it, and macOS until the terminal gets Screen Recording
     except mss.exception.ScreenShotError as e:
         logger.error(f'Failed to take a screenshot: {e}')

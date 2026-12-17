@@ -12,6 +12,7 @@ from urllib.parse import quote_plus
 
 import httpx
 import mss
+import mss.tools
 
 from asuka import console
 from asuka import memory
@@ -183,8 +184,9 @@ FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Docu
            'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
 # Steps of 10% feel like one press of the volume keys, only bigger
 STEP = 10
-# Seconds an app gets to show up before its window can be moved
+# Seconds an app gets to show up before its window can be moved, and between looks for it
 OPEN_WAIT = 5
+OPEN_GAP = 0.25
 # Seconds after which one that went off counts as late, like after the computer slept
 LATE = 60
 NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
@@ -316,17 +318,28 @@ def best_match(name: str, names: List[str]) -> Optional[str]:
         own = re.findall(r'[a-z0-9]+', candidate.lower())
         inside = any(own[i:i + len(words)] == words for i in range(len(own)))
         # Shorter names win, Minecraft is more likely the launcher than Minecraft Dungeons II
-        score = 1 + len(words) / len(own) if inside else difflib.SequenceMatcher(None, wanted, simple).ratio()
+        # google.com is the website, not Google Chrome
+        close = 0.0 if '.' in name else difflib.SequenceMatcher(None, wanted, simple).ratio()
+        score = 1 + len(words) / len(own) if inside else close
         if score > best_score:
             best, best_score = candidate, score
-    return best if best_score >= 0.8 else None
+    # Teams and Steam are exactly this close
+    return best if best_score > 0.8 else None
 
 
 def _url(name: str) -> Optional[str]:
-    name = name.strip().lower().replace(' dot ', '.')
-    if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name):
-        return name if name.startswith('http') else f'https://{name}'
+    name = re.sub(' dot ', '.', name.strip(), flags=re.I)
+    if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name, re.I):
+        return name if re.match('https?://', name, re.I) else f'https://{name}'
     return None
+
+
+def _folder(name: str) -> str:
+    if sys.platform == 'win32':
+        from asuka.utils import windows_folders
+        if name in windows_folders.CSIDL:
+            return windows_folders.find(windows_folders.CSIDL[name])
+    return os.path.join(os.path.expanduser('~'), name)
 
 
 def _first_video(query: str) -> Optional[str]:
@@ -629,17 +642,22 @@ class Actions:
         if name in VAGUE:
             return ''
         if name in FOLDERS:
-            folder = os.path.join(os.path.expanduser('~'), FOLDERS[name])
-            if not self.control.open_path(folder):
+            try:
+                opened = self.control.open_path(_folder(FOLDERS[name]))
+            # Already in the log, like a folder on a drive that's gone
+            except OSError:
+                opened = False
+            if not opened:
                 return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)
+        # Some apps look like a website, like Battle.net
+        opened = None if url and '/' in what else self.control.open_app(what)
+        if opened:
+            return f'You opened {opened} for them'
         if url and not offline.active:
             webbrowser.open(url)
             return f'You opened {what} in their browser'
-        opened = self.control.open_app(what)
-        if opened:
-            return f'You opened {opened} for them'
         if offline.active:
             return self._cant(f"open {what}, which isn't an app on their computer")
         # Like a search that goes straight to the first result, for sites like YouTube or Reddit
@@ -649,16 +667,16 @@ class Actions:
     def _close(self, what: str, when: str, level: Optional[int]) -> str:
         closed = self.control.close_app(None if _is_this(what) else what)
         if not closed:
-            return f"They asked you to close {what or 'the app in front'}, but you couldn't find it open"
+            return f"They asked you to close {what or 'the app in front'}, but you couldn't, most likely it isn't open"
         return f'You closed {closed} for them'
 
     def _arrange(self, what: str, how: str, done: str) -> str:
         name = None if _is_this(what) else what
         app = self.control.arrange(name, how)
         # One she opened in the same breath needs a moment
-        tries = OPEN_WAIT if name and any(command['action'] == 'open' for command in self._did) else 0
+        tries = OPEN_WAIT / OPEN_GAP if name and any(command['action'] == 'open' for command in self._did) else 0
         while not app and tries:
-            time.sleep(1)
+            time.sleep(OPEN_GAP)
             app = self.control.arrange(name, how)
             tries -= 1
         if not app:
@@ -855,12 +873,13 @@ class Actions:
         return 'You are putting their computer to sleep once you finish talking, so say goodnight'
 
     def _screenshot(self, what: str, when: str, level: Optional[int]) -> str:
-        folder = os.path.join(os.path.expanduser('~'), 'Pictures', 'Screenshots')
-        path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
         try:
+            folder = os.path.join(_folder('Pictures'), 'Screenshots')
+            path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
             os.makedirs(folder, exist_ok=True)
             with mss.MSS() as grab:
-                grab.shot(mon=1, output=path)
+                shot = grab.grab(grab.primary_monitor)
+            mss.tools.to_png(shot.rgb, shot.size, output=path)
         except (mss.exception.ScreenShotError, OSError) as e:
             logger.error(f'Failed to take a screenshot: {e}')
             return "They asked you for a screenshot, but you couldn't take one"
