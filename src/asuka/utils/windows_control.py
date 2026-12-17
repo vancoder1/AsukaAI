@@ -22,7 +22,7 @@ logger = lc.configure_logger(__name__)
 WM_CLOSE = 0x0010
 GW_OWNER = 4
 VK_LWIN = 0x5B
-VK_D = 0x44
+VK_M = 0x4D
 KEYEVENTF_KEYUP = 0x0002
 SW_MAXIMIZE = 3
 SW_MINIMIZE = 6
@@ -294,7 +294,8 @@ def sleep() -> None:
         logger.error(f'Failed to put the computer to sleep: {ctypes.get_last_error()}')
 
 
+# Win+D would bring everything back the second time
 def show_desktop() -> bool:
-    for key, flags in ((VK_LWIN, 0), (VK_D, 0), (VK_D, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)):
+    for key, flags in ((VK_LWIN, 0), (VK_M, 0), (VK_M, KEYEVENTF_KEYUP), (VK_LWIN, KEYEVENTF_KEYUP)):
         user32.keybd_event(key, 0, flags, 0)
     return True
