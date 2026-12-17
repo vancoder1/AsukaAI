@@ -43,8 +43,8 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
         kept = ''
         for char in piece:
             if held is None:
-                # A * inside a word never starts an action, like f*ck or the * at the end of *smiles*
-                if char == '*' and not previous.isalnum():
+                # Not the start of an action, like in f*ck or at the end of *smiles* and **so good**
+                if char == '*' and not previous.isalnum() and previous != '*':
                     held = ''
                 elif char != '*':
                     kept += char
