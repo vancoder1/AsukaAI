@@ -22,7 +22,6 @@ CSIDL_PROGRAMS = 0x02
 CSIDL_STARTUP = 0x07
 
 ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
-USER_CONFIG = os.path.join(config.CONFIG_DIR, 'config.toml')
 STARTUP_LINK = os.path.join(windows_folders.find(CSIDL_STARTUP), 'Asuka.lnk')
 START_MENU_LINK = os.path.join(windows_folders.find(CSIDL_PROGRAMS), 'Asuka.lnk')
 START = os.path.join(ROOT, 'start.bat')
@@ -152,11 +151,11 @@ class Tray:
                                           creationflags=subprocess.CREATE_NO_WINDOW)
 
     def _open_config(self) -> None:
-        if not os.path.exists(USER_CONFIG):
-            with open(USER_CONFIG, 'w', encoding='utf-8') as file:
+        if not os.path.exists(config.USER_CONFIG):
+            with open(config.USER_CONFIG, 'w', encoding='utf-8') as file:
                 file.write('# Copy the settings you want to change here from default.toml, with their [section]\n'
                            '# She picks them up the next time she starts\n')
-        subprocess.Popen(['notepad', USER_CONFIG])
+        subprocess.Popen(['notepad', config.USER_CONFIG])
 
     def _toggle_startup(self) -> None:
         try:
