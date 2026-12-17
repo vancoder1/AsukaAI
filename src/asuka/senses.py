@@ -78,6 +78,8 @@ class Senses:
         self._weather_error = ''
         self._app: Optional[Tuple[str, str, bool]] = None
         self._app_in_front = False
+        # Where the last window in front was, hers doesn't count
+        self._spot: Optional[Tuple[int, int]] = None
         self._app_since = time.time()
         # None when the system can't tell
         self._idle: Optional[float] = None
@@ -175,6 +177,7 @@ class Senses:
             self._app_since = now
         self._app = front or self._app
         self._app_in_front = bool(front)
+        self._spot = self.desktop.front_spot() or self._spot
         self._idle = self.desktop.idle_seconds()
         # Talking to her by voice leaves the keyboard alone, but it's no break
         if self._idle is not None and min(self._idle, now - self._spoke_at) >= BREAK:
@@ -253,7 +256,7 @@ class Senses:
 
     def screenshot(self) -> Optional[bytes]:
         logger.info('Looking at the screen...')
-        return screen.capture()
+        return screen.capture(self.desktop.front_spot() or self._spot)
 
     def _holiday(self, today: datetime.date) -> str:
         for ahead in range(HOLIDAY_DAYS + 1):

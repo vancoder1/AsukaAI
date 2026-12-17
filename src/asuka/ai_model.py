@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import threading
+import time
 from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import httpx
@@ -45,15 +46,18 @@ KEEP_ALIVE = '10m'
 PING_GAP = 240
 # A start that fails after the early load leaves the model loaded only this long
 PRELOAD_KEEP_ALIVE = '1m'
-# Kept with the message in place of the picture, so later she knows she saw it
-SHOWN = 'They showed you their screen'
+# Read without her persona, in character she gets half of it wrong
+READ_SCREEN = ('This is a screenshot. Someone asked about it: "{asked}"\nAnswer them in one or two short sentences, only '
+               "with what you can read in it. If it isn't in the screenshot, say so.")
+# Kept with the message in place of the picture
+SEEN = 'You looked at their screen, and this is what it says: {read}'
 UNSEEN = "They asked you to look at their screen, but you can't see it"
 # Without this she says she already did it, or complains about being asked again
 SAY_DONE = 'say so in a few warm words like you did it right as they asked'
-# Seconds after her reply in which 'yes' or 'a bit more' is still about it
+# Seconds in which 'yes' or a question is still about the last thing
 FOLLOW_UP_GAP = 120
-# Room a screenshot takes in the context, measured on gemma
-IMAGE_TOKENS = 300
+# Most she writes down about the screen
+READ_TOKENS = 100
 OLLAMA_HINT = 'Check that Ollama is running at the address in OLLAMA_HOST'
 INSTALL_HINT = 'Install Ollama from https://ollama.com/download, then start Asuka again'
 
@@ -181,7 +185,8 @@ class AIModel:
         self._sensed: Dict[str, str] = {}
         self._alarms: List[str] = []
         self._alarms_lock = threading.Lock()
-        self._picture_room = 0
+        self._screen_room = 0
+        self._shown_at = 0.0
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
         self._timer: Optional[threading.Timer] = None
@@ -208,8 +213,8 @@ class AIModel:
             logger.error(f'Failed to check if {self.model_name} can see pictures: {e}')
             return False
 
-    def _messages_for(self, input_text: str, time: Optional[str] = None, sensed: Optional[Dict[str, str]] = None,
-                      shot: Optional[bytes] = None) -> List[Dict[str, Any]]:
+    def _messages_for(self, input_text: str, time: Optional[str] = None,
+                      sensed: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
         time = time or datetime.datetime.now().isoformat(timespec='seconds')
         today = datetime.date.today()
         surroundings = self.senses.about(today) if self.senses else ''
@@ -220,11 +225,7 @@ class AIModel:
             messages = [{'role': 'system', 'content': system}] + memory.chat_messages(self.history)
             last = self.history['messages'][-1]['time'] if self.history['messages'] else None
         note = memory.time_note(time, last) + memory.sensed_note(sensed or {})
-        asked = {'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}
-        # The picture isn't kept, so only this one message gets read again next time
-        if shot:
-            asked['images'] = [shot]
-        return messages + [asked]
+        return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
 
     def _chat(self, messages: List[Dict[str, Any]], stream: bool = False, client: Optional[ollama.Client] = None,
               schema: Optional[Dict[str, Any]] = None, **options: Any) -> Any:
@@ -233,11 +234,11 @@ class AIModel:
                                             keep_alive=KEEP_ALIVE, format=schema,
                                             options={'num_ctx': self.context_length, **options})
 
-    def _over_hard_limit(self, input_text: str = '', picture_room: int = 0) -> bool:
+    def _over_hard_limit(self, input_text: str = '', screen_room: int = 0) -> bool:
         messages = self._messages_for(input_text)
         # In bytes, since a token is fewer letters in Arabic or Chinese
         size = len(''.join(message['content'] for message in messages).encode()) // 4 + MESSAGE_TOKENS * len(messages)
-        return size + picture_room + REPLY_ROOM > self.context_length
+        return size + screen_room + REPLY_ROOM > self.context_length
 
     def _recent_tokens(self) -> int:
         with self._lock:
@@ -357,7 +358,7 @@ class AIModel:
         size = normal_size
         while not self._stop_upkeep.is_set() and self.history['messages'] and (
                 self._recent_tokens() > self.max_token_limit or self._over_hard_limit()):
-            if self._waiting is not None and not self._over_hard_limit(self._waiting, self._picture_room):
+            if self._waiting is not None and not self._over_hard_limit(self._waiting, self._screen_room):
                 # A reply is waiting, the rest can be done in the next quiet moment
                 return changed
             with self._lock:
@@ -401,18 +402,19 @@ class AIModel:
     def stream(self, input_text: str) -> Generator[str, None, None]:
         # Stored with the message, so Ollama's cache still matches next turn
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
-        self._sensed, shot = self._notice(f'{self._carried} {input_text}'.strip())
-        # The notes and the picture need room too
+        asked = f'{self._carried} {input_text}'.strip()
+        self._sensed, shot = self._notice(asked)
+        # The notes and what she reads on the screen need room too
         needed = memory.sensed_note(self._sensed) + input_text
-        self._picture_room = IMAGE_TOKENS if shot else 0
-        if self._over_hard_limit(needed, self._picture_room):
+        self._screen_room = READ_TOKENS if shot else 0
+        if self._over_hard_limit(needed, self._screen_room):
             logger.info('Memory is full, catching up before replying...')
             self._waiting = needed
             console.status.catching_up = True
             try:
                 # A run the user stopped by talking has to end before a new one can start
                 self._wait_for(self._upkeep_thread)
-                if self._over_hard_limit(needed, self._picture_room):
+                if self._over_hard_limit(needed, self._screen_room):
                     self._start_upkeep()
                     self._wait_for(self._upkeep_thread)
             finally:
@@ -420,8 +422,10 @@ class AIModel:
             self._waiting = None
         else:
             self.heard()
+        if shot:
+            self._sensed['screen'] = self._read_screen(shot, asked)
         self._sensed.update(self._act(input_text))
-        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed, shot), stream=True)
+        response = self._chat(self._messages_for(input_text, self._asked_at, self._sensed), stream=True)
         try:
             for part in response:
                 yield part.message.content
@@ -431,6 +435,18 @@ class AIModel:
         finally:
             # Closing the request is what makes Ollama stop generating
             response.close()
+
+    def _read_screen(self, shot: bytes, asked: str) -> str:
+        try:
+            response = self._chat([{'role': 'user', 'content': READ_SCREEN.format(asked=asked), 'images': [shot]}],
+                                  temperature=0, num_predict=READ_TOKENS)
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
+            logger.error(f'Failed to read the screen: {e}')
+            return UNSEEN
+        # A bracket on the screen can't close her note
+        read = response.message.content.replace('[', '(').replace(']', ')')
+        logger.info(f'Read on the screen: {read}')
+        return SEEN.format(read=' '.join(read.split()))
 
     def _command_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
         response = self._chat([{'role': 'user', 'content': prompt}], schema=schema, temperature=0, num_predict=num_predict)
@@ -474,9 +490,14 @@ class AIModel:
             told = memory.told(self.history)
         sensed = self.senses.notice(told)
         shot = None
-        if self.senses.asked_to_look(input_text):
-            shot = self.senses.screenshot() if self.can_see else None
-            sensed['screen'] = SHOWN if shot else UNSEEN
+        asked_to_look = self.senses.asked_to_look(input_text)
+        if asked_to_look:
+            self._shown_at = time.time()
+        # Without a new look she makes up the answer to the next question
+        if self.can_see and ('?' in input_text or asked_to_look) and time.time() - self._shown_at < FOLLOW_UP_GAP:
+            shot = self.senses.screenshot()
+        if asked_to_look and not shot:
+            sensed['screen'] = UNSEEN
         if sensed:
             logger.info(f'Noticed: {memory.sensed_note(sensed).strip()}')
         return sensed, shot

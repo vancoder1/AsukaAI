@@ -30,7 +30,6 @@ SW_RESTORE = 9
 SWP_NOZORDER = 0x0004
 MONITOR_DEFAULTTONEAREST = 2
 # From dwmapi.h
-DWMWA_EXTENDED_FRAME_BOUNDS = 9
 DWMWA_CLOAKED = 14
 STORE_WINDOWS = ('ApplicationFrameWindow', 'Windows.UI.Core.CoreWindow')
 # From windef.h, positions in real pixels on every screen
@@ -55,7 +54,7 @@ class MonitorInfo(ctypes.Structure):
 
 
 user32 = desktop.user32
-dwmapi = ctypes.WinDLL('dwmapi')
+dwmapi = desktop.dwmapi
 powrprof = ctypes.WinDLL('powrprof', use_last_error=True)
 EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [EnumWindowsProc, wintypes.LPARAM]
@@ -74,7 +73,6 @@ user32.MonitorFromWindow.restype = wintypes.HMONITOR
 user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MonitorInfo)]
 user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
-dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
 # Start menu name to the id that opens it
 _apps: Dict[str, str] = {}
 _apps_read_at = 0.0
@@ -251,7 +249,8 @@ def _snap(window: int, side: str) -> bool:
         screen = user32.MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
         user32.GetWindowRect(window, ctypes.byref(outer))
         # It gives an error code back, 0 is fine
-        failed = dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen), ctypes.sizeof(seen))
+        failed = dwmapi.DwmGetWindowAttribute(window, desktop.DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen),
+                                              ctypes.sizeof(seen))
         if failed or not user32.GetMonitorInfoW(screen, ctypes.byref(info)):
             return False
         middle = (info.work.left + info.work.right) // 2
