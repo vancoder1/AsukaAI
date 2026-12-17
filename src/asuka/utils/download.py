@@ -1,3 +1,4 @@
+import http.client
 import os
 import urllib.error
 import urllib.request
@@ -30,8 +31,8 @@ def fetch(url: str, path: str, name: str) -> None:
             # A connection that drops halfway just ends the copy, the file would be cut off
             if response.length:
                 raise urllib.error.ContentTooShortError(f'{response.length} bytes were missing', None)
-    except OSError as e:
+        os.replace(f'{path}.part', path)
+    except (OSError, http.client.HTTPException) as e:
         logger.error(f'Failed to download {name}: {e}')
         raise console.Failure(f'Failed to download {name}', offline.hint())
-    os.replace(f'{path}.part', path)
     logger.info(f'Downloaded {name}')
