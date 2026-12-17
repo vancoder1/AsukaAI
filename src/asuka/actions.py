@@ -340,7 +340,7 @@ def _url(name: str) -> Optional[str]:
     return None
 
 
-# DuckDuckGo finds a site for anything, so it only counts when its address has the name they said
+# DuckDuckGo always finds something, only a front page or the name in the address counts
 def _site(name: str) -> Optional[str]:
     try:
         page = httpx.get('https://duckduckgo.com/', params={'q': f'!ducky {name}'}, timeout=5,
@@ -348,16 +348,16 @@ def _site(name: str) -> Optional[str]:
     except httpx.HTTPError as e:
         logger.error(f'Failed to look for the website: {e}')
         return None
-    found = re.search(r'uddg=([^&"\']+)', page)
+    found = re.search(r'url=(?:/l/\?uddg=)?([^&"\']+)', page)
     if not found:
         return None
     url = unquote(found.group(1))
     host, _, path = re.sub(r'^https?://', '', url.lower()).partition('/')
     host = host.split('.')
     words = re.findall(r'[a-z0-9]+', name.lower())
-    if _simple(name) in host or (set(words) & set(host) and set(words) <= {*host, *re.findall(r'[a-z0-9]+', path)}):
-        return url
-    return None
+    named = _simple(name) in host or (set(words) & set(host) and set(words) <= {*host, *re.findall(r'[a-z0-9]+', path)})
+    # Gmail is mail.google.com/mail
+    return url if named or not path or 'google' in host else None
 
 
 def _folder(name: str) -> str:
