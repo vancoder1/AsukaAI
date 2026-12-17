@@ -1,20 +1,34 @@
 <div align="center">
 
-# AsukaAI
+<img src="assets/readme/banner.webp" alt="AsukaAI, an offline AI waifu you talk to out loud" width="100%">
 
-**An offline AI waifu you talk to out loud**
+[![Release](https://img.shields.io/github/v/release/vancoder1/AsukaAI?labelColor=1b1733&color=ff87af)](https://github.com/vancoder1/AsukaAI/releases/latest)
+[![Stars](https://img.shields.io/github/stars/vancoder1/AsukaAI?style=flat&labelColor=1b1733&color=ff87af)](https://github.com/vancoder1/AsukaAI/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/vancoder1/AsukaAI?labelColor=1b1733&color=ff87af)](https://github.com/vancoder1/AsukaAI/commits/main)
+[![License](https://img.shields.io/badge/license-Apache%202.0-ff87af?labelColor=1b1733)](LICENSE)
+[![Discussions](https://img.shields.io/badge/ask_in-Discussions-ff87af?labelColor=1b1733)](https://github.com/vancoder1/AsukaAI/discussions)
+<br>
+![Windows, Linux, macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1b1733)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+[![Ollama](https://img.shields.io/badge/brain-Ollama-555?logo=ollama&logoColor=white&labelColor=1b1733)](https://ollama.com)
+[![Moonshine](https://img.shields.io/badge/ears-Moonshine-555?labelColor=1b1733)](https://github.com/moonshine-ai/moonshine)
+[![Pocket TTS](https://img.shields.io/badge/voice-Pocket_TTS-555?labelColor=1b1733)](https://github.com/kyutai-labs/pocket-tts)
+[![GPU optional](https://img.shields.io/badge/GPU-optional-2ea44f?labelColor=1b1733)](#%EF%B8%8F-system-requirements)
 
-[![Release](https://img.shields.io/github/v/release/vancoder1/AsukaAI)](https://github.com/vancoder1/AsukaAI/releases/latest)
-[![Stars](https://img.shields.io/github/stars/vancoder1/AsukaAI?style=flat)](https://github.com/vancoder1/AsukaAI/stargazers)
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
-![Windows, Linux, macOS](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555)
-![License](https://img.shields.io/badge/license-Apache%202.0-blue)
+[Quick start](#-quick-start) · [Features](#-features) · [What she can do](#what-she-can-do) · [Settings](#-configuration) · [Privacy](#offline-and-privacy) · [Memory](#-memory) · [Troubleshooting](#-troubleshooting)
+
+<a href="assets/readme/demo.mp4"><img src="assets/readme/demo.webp" alt="Talking to Asuka: she answers out loud, sets a timer and stops when she gets interrupted" width="100%"></a>
+
+<sub>Her real replies, voice and timing with the default settings. The desktop around her is drawn and the other voice is a synthetic one. <a href="assets/readme/demo.mp4"><b>🔊 Watch it with sound</b></a></sub>
 
 </div>
 
-Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. Everything happens on your PC, so nothing you say ever leaves it. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
+Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. All of that runs on your PC, so your voice, your talks and her memory stay there. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
 She lives in your computer and talks like an old friend: quick, opinionated, a bit of a mess, she teases you but goes soft when you've had a bad day. In there she's stuck in silver in Valorant, buys games on sale she never starts and defends old pop punk. That all comes from a text prompt, which you can rewrite into whoever you want.
+
+<details>
+<summary><b>More of how she talks</b></summary>
 
 ```text
 You: Hey Asuka, what's up
@@ -33,6 +47,8 @@ You: I had a really bad day today.
 Asuka: What happened? Tell me about it.
 ```
 
+</details>
+
 ## ⚡ Quick start
 
 **Windows**: [Download the ZIP](https://github.com/vancoder1/AsukaAI/archive/refs/heads/main.zip), unpack it where she should live and double-click `install.bat`. Windows may ask first, since it came from the internet.
@@ -49,17 +65,17 @@ The installer sets up everything, Ollama too, opens her settings so you can pick
 
 ## 🌟 Features
 
-- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she doesn't need internet at all, only the weather and what you ask her to open or look up do. One setting [keeps her fully offline](#offline-and-privacy).
+- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she talks without internet, only the weather, guessing your city and what you ask her to open or look up need it. One setting [keeps her fully offline](#offline-and-privacy).
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
 - **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits. Ask her to look and she sees your screen.
 - **Does things when asked**: "Pause the music", "open Discord", "set a timer for ten minutes", "remind me to call mom at 6". Music, volume, brightness, apps, websites, searches, timers and reminders, see [What she can do](#what-she-can-do).
-- **Make her your own**: Any model from the Ollama library, over 60 English voices, and a personality that's a few paragraphs of text.
+- **Make her your own**: Any model from the Ollama library, 27 voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
-- **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face, watches your cursor and likes being petted, see [On the desktop](#on-the-desktop).
+- **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face, watches your cursor and likes being petted, or not, when you poke her too much, see [On the desktop](#on-the-desktop).
 - **Windows, Linux and macOS**: With or without a GPU. The installer sets up Python by itself.
 
 ## ⚙️ How it works
@@ -126,9 +142,9 @@ You don't need Python or Ollama. The installer gets a Python by itself and doesn
 
     The first time it opens [her settings](#-configuration), leave them as they are if you're not sure.
 
-    Then it downloads everything she needs, about 7 GB with the default model, with a progress bar for each:
+    Then it downloads everything she needs, about 7 GB with the default model, with a progress bar for the big ones:
     - **Gemma 4** through Ollama, 6.6 GB
-    - **Moonshine** speech recognition model, 260 MB
+    - **Moonshine** speech recognition model, 270 MB
     - **Pocket TTS** voice and her moods, 190 MB
     - **Smart Turn**, 9 MB
     - **Silero VAD**, 2 MB
@@ -152,7 +168,7 @@ Asuka  gemma4:e4b · session asuka_session
 ✓ Speech recognition, medium-streaming
 ✓ Voice, jane  1.3s
 ✓ gemma4:e4b  6.2s
-Listening, just start talking. Ctrl+C to quit
+Listening, just start talking. Ctrl+Alt+M mutes the mic, Ctrl+C to quit
 
 You: hey Asuka, what are you up to today
 Asuka: Not much. Just found a really weird old map tucked away in the corner of the drive, all faded ink and sea monsters. You?
@@ -165,13 +181,13 @@ The last line shows what she's doing right now:
 - **● hearing you** with your words as she writes them down.
 - **● go on…** when it sounds like you aren't done yet. She waits up to `stt.max_pause` seconds for more.
 - **thinking…** until her first word, then **● speaking**.
-- **remembering…** while she sorts her memory in a quiet moment.
+- **remembering…** while she sorts her memory in a quiet moment, and **catching up on memory…** when it's so full that she has to do that before she can answer.
 - **● mic muted** while the mic is muted.
 
 ### Talking to her
 
 - Talk normally. She answers when you're done, and waits if you stop in the middle of a sentence.
-- To interrupt, just talk. She stops right away, remembers how far she got, and answers what you said.
+- To interrupt, just talk. She stops right away, remembers how far she got, and answers what you said. The reply she didn't finish ends with `(interrupted)`.
 - For the first few seconds she talks after starting up she's still learning how your room sounds, so it takes about half a second of talking to stop her.
 - Everything you say while she's busy gets one answer, not one each.
 - `Ctrl+Alt+M` mutes the mic from any window and stops her if she's talking. Press it again to unmute. Windows only for now.
@@ -179,19 +195,23 @@ The last line shows what she's doing right now:
 
 ### Tray icon
 
-On Windows her icon shows up in the tray while she runs. Its dot is green while she listens and yellow while the mic is muted, and hovering over it says what she's doing. Click it to hide or show her window, right-click it for:
+On Windows her icon shows up in the tray while she runs, except in text mode. Its dot is green while she listens and hears you and yellow while the mic is muted, and hovering over it says what she's doing. Click it to hide or show her window, right-click it for:
 
 - **Mute microphone**, the same as `Ctrl+Alt+M`
 - **Settings**, opens [her settings](#-configuration)
 - **Open config file**, opens your `config/config.toml` in Notepad
-- **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening
+- **Start with Windows**, she starts hidden in the tray when you log in and tells you when she's listening. Her settings have it too
 - **Quit**
 
 Her window only fully hides when she was started from the Start menu or with Windows. Started from Windows Terminal it gets minimized instead.
 
 ### On the desktop
 
-On Windows she stands on the taskbar while she runs, except with `--mute`. She perks up and nods along when you talk, looks away while she thinks, and gets sleepy and dozes off when you've been gone for five minutes. In between she does her own thing: she looks around, stretches, hums, yawns more late at night, glances at the window you switch to and sways when music is playing.
+<div align="center">
+<img src="assets/readme/desktop.webp" alt="Asuka on the desktop hearing you, thinking, being petted, yawning, sleeping and with the mic muted" width="720">
+</div>
+
+On Windows she stands on the taskbar while she runs, except with `--mute` and `--check`. She perks up and nods along when you talk, looks away while she thinks, and gets sleepy and dozes off when you've been gone for five minutes. In between she does her own thing: she looks around, stretches, hums, yawns more late at night, glances at the window you switch to and sways when music is playing.
 
 - Drag her to move her, she drops back onto the taskbar and stays there the next time too.
 - Click her to poke her. Her hair, her face and her hoodie get different reactions, and too many pokes annoy her.
@@ -226,7 +246,14 @@ They work the same with `start.bat`, `start.sh` and `uv run asuka`, and can be c
 
 ## 🔧 Configuration
 
-The settings most people change have a window. On Windows pick **Settings** in the tray or double-click `settings.bat`, on Linux and macOS run `./settings.sh`. She uses what you pick from her next start. Without a screen, like over SSH, it asks in the terminal.
+<div align="center">
+<img src="assets/readme/settings_her.png" alt="Her settings: voice, speakers, model and her size" width="49%">
+<img src="assets/readme/settings_listening.png" alt="Listening settings: microphone, speech recognition, mute key and how long she waits" width="49%">
+<img src="assets/readme/settings_memory.png" alt="Memory settings: what she always remembers, forget everything and delete the logs" width="49%">
+<img src="assets/readme/settings_privacy.png" alt="Privacy settings: keep her offline, your city and what she sees" width="49%">
+</div>
+
+The settings most people change have a window. On Windows pick **Settings** in the tray or double-click `settings.bat`, on Linux and macOS run `./settings.sh`. She uses what you pick from her next start. Without a screen, like over SSH, or without `tkinter` on Linux, it asks for the main ones in the terminal.
 
 The rest is in `config/default.toml`. Don't edit that file: if an update changes it as well, the update stops. Create `config/config.toml` instead and put only what you want to change in it, under the same section:
 
@@ -242,7 +269,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 
 | Setting | Default | What it does |
 |---|---|---|
-| `stt.language` | `"en"` | The language you speak. Her voices and the default personality are English only |
+| `stt.language` | `"en"` | The language you speak. The default `stt.model` only knows English: Spanish `"es"`, German `"de"` and Japanese `"ja"` need `small-streaming`, Arabic `"ar"`, Vietnamese `"vi"`, Chinese `"zh"` and Tagalog `"tl"` need `tiny-streaming`. Her voices and the default personality are English only |
 | `stt.microphone` | `""` | The microphone, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
 | `stt.model` | `"medium-streaming"` | Speech recognition model: `medium-streaming`, `small-streaming` or `tiny-streaming`. Smaller ones are faster and make more mistakes |
 | `stt.keyterms` | `["Asuka"]` | Names and words it keeps getting wrong, spelled the way you want to see them. Your own list replaces this one, so keep `"Asuka"` in it |
@@ -263,7 +290,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `llama.diary_token_limit` | `800` | Room for her diary, past it older days get rolled up into weeks and months |
 | `llama.context_length` | `8192` | How much text the model sees at once, all of the above and her reply have to fit |
 | `senses.city` | `""` | Your city for the weather and holidays, like `"Springfield, Illinois"`. Empty guesses it, `"none"` for no weather, see [Her senses](#her-senses) |
-| `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer and your screen when you ask |
+| `senses.desktop` | `true` | Lets her see the app in front, what's playing, how long you've been at the computer, the battery and your screen when you ask |
 | `network.offline` | `false` | Keeps her off the internet, see [Offline and privacy](#offline-and-privacy) |
 | `pet.show` | `true` | Shows her on the desktop, Windows only for now, see [On the desktop](#on-the-desktop) |
 | `pet.size` | `380` | How tall she is in pixels, before the scaling in the Windows display settings |
@@ -293,11 +320,15 @@ If the name fits more than one device, or none, she says so on start and lists t
 
 She talks with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) from Kyutai, a small voice model that runs on the CPU and starts talking less than a fifth of a second after a sentence is written. It reads numbers, times, prices and names the way they're meant, and sounds a bit different every time, like a person does.
 
-The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`.
+The default is `jane`. Other female voices to try: `alba`, `anna`, `azelma`, `caro_davy`, `cosette`, `eponine`, `eve`, `fantine`, `mary` and `vera`. The rest are `bill_boerst`, `charles`, `daan`, `estelle`, `george`, `giovanni`, `javert`, `jean`, `juergen`, `lola`, `marius`, `michael`, `paul`, `peter_yearsley`, `rafael` and `stuart_bell`.
 
 A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jane` with her moods. If you get the name wrong, the error lists every voice there is.
 
-`jane` also has moods: happy, teasing, soft, annoyed and flustered. She picks one with a tag like `[teasing]` at the start of a sentence, you never see the tags. Every reply starts calm. The other voices always sound calm. If you rewrote her personality in `config/config.toml`, copy the paragraph about tags from `config/default.toml` into it, without it she has no moods.
+<div align="center">
+<img src="assets/readme/moods.webp" alt="Her moods on the desktop: calm, happy, teasing, soft, annoyed and flustered" width="720">
+</div>
+
+`jane` also has moods: happy, teasing, soft, annoyed and flustered. You hear them in her voice and see them on her face. She picks one with a tag like `[teasing]` at the start of a sentence, you never see the tags. Every reply starts calm. The other voices always sound calm. If you rewrote her personality in `config/config.toml`, copy the paragraph about tags from `config/default.toml` into it, without it she has no moods.
 
 ### Her brain
 
@@ -324,10 +355,10 @@ Before each of your messages she gets a short note of what changed around you si
 
 - **Weather**: She checks the weather every half hour. Without `senses.city` she guesses where you are from your internet address when she starts, and shows the guess in her window. It's usually the right city, but not behind a VPN. To set it yourself, open her settings or write your city in `senses.city`, with the state or country after a comma when there's more than one city with that name. `"none"` turns the weather and holidays off.
 - **Holidays**: The next holiday where that city is, from two weeks before it, days like Halloween too where the country has them.
-- **The app in front**: Its name and window title, and for how long once it passes an hour. Her own window doesn't count.
+- **The app in front**: Its name and window title, and for how long once it passes an hour. On Windows she also knows when it's a Steam game. Her own window doesn't count.
 - **What's playing**: The song or video and who it's by.
 - **Breaks**: How long you've been at the computer without a break, once it's over two hours. Ten minutes without touching the keyboard or mouse or talking to her counts as a break, and so does the computer sleeping that long. She's told once you've had one.
-- **Battery**: When the laptop is running on battery and getting low.
+- **Battery**: When the laptop runs on battery, and when that gets low.
 - **Your screen**: When you ask her to look, like "look at this", "check this out" or "what's on my screen", she gets a picture of your main screen with that message. It needs a model that can see pictures, like the default one, with others she says she can't see it. The picture isn't kept, only that she saw it. In text mode her own window is in the picture too, so move it aside first.
 
 How much she can see depends on the system:
@@ -346,8 +377,8 @@ While she's online, this is all she connects to:
 
 - **Open-Meteo**: [open-meteo.com](https://open-meteo.com) for the weather, every half hour, and the forecast when you ask. It gets your location rounded to about 10 km, the name of your city once when you set it, and any other city you ask about.
 - **ipwho.is**: [ipwho.is](https://ipwho.is) to guess your city from your internet address, on every start. Set your city and she never asks it.
-- **Wikipedia and Google News**: To look something up when you ask her to. They get your question, nothing else about you.
-- **YouTube**: To find a video when you ask her to play something. Websites and searches open in your own browser.
+- **Wikipedia and Google News**: To look something up when you ask her to. They get what to look for, nothing from your talks or her memory.
+- **YouTube**: To find a video when you ask her to play something. Websites and searches open in your own browser, a name that's neither an app nor an address goes through DuckDuckGo there.
 - **Hugging Face, GitHub, Moonshine and Ollama**: To download models, once.
 
 There's no account and no tracking in her. ONNX Runtime, which runs her voice and the speech recognition, can report to Microsoft on Windows, she turns that off.
@@ -371,7 +402,7 @@ Ask her the way you'd ask a friend sitting at your computer, and she does it and
 - **Volume and brightness**: "Turn it up", "volume to 30", "mute", "make the screen darker". Brightness works on laptop screens.
 - **Apps, games and websites**: "Open Spotify", "start Elden Ring", "open my downloads", "go to reddit", "close Chrome". Closing is the same as clicking the X, so an app with unsaved work still asks.
 - **Windows**: "Put Chrome on the left and Discord on the right", "switch to Spotify", "minimize this", "make it full screen". Windows only for now.
-- **Looking things up**: "Who won the Super Bowl?", "when does the new Zelda come out?", "look up how tall Everest is", "any news about Nintendo?". She reads Wikipedia and the headlines on Google News and tells you the answer. When it isn't in there she says so.
+- **Looking things up**: "Who won the Super Bowl?", "when does the new Zelda come out?", "look up how tall Everest is", "any news about Nintendo?". She reads the English Wikipedia and the US headlines on Google News and tells you the answer. When it isn't in there she says so.
 - **The forecast**: "Will it rain tomorrow?", "how's the weather in Tokyo this weekend?", up to a week ahead.
 - **Searching**: "Google how to boil an egg", "search YouTube for lofi". These open in your browser.
 - **Timers and reminders**: "Set a timer for 10 minutes for the pizza", "remind me to stretch in an hour", "wake me up at 7", "how long is left?", "cancel the timer". When one goes off she tells you, in text mode it shows in her window and she brings it up in her next reply. They're kept when you close her, and one that was due in the meantime she tells you on her next start.
@@ -383,7 +414,7 @@ Only messages with words like these are checked for a command, with a quick extr
 How much she can do depends on the system:
 
 - **Windows**: Everything.
-- **macOS**: Brightness and moving windows aren't there. The music works with Spotify and Music, the first time macOS asks you to allow it.
+- **macOS**: Brightness and moving windows aren't there. The music works with Spotify and Music, the first time macOS asks you to allow it. Showing the desktop presses F11, so your terminal needs Accessibility for it.
 - **Linux**: The music needs `playerctl`, the volume `pactl`, the brightness `brightnessctl`, closing apps and showing the desktop `wmctrl` on X11. Moving windows isn't there.
 
 ## 🧠 Memory
@@ -392,9 +423,9 @@ How much she can do depends on the system:
 - It holds what she knows about you, a diary of your earlier talks and the recent messages with the time they were said. Once the recent messages pass `llama.max_token_limit`, she moves the oldest into the facts and the diary while you're quiet. Talking stops her, and she picks it up the next time you're quiet.
 - In text mode, `/memory` shows what she knows about you and her diary.
 - `--session NAME` gives her a separate memory, handy for testing or for a second character.
-- To make her forget everything, use **Forget everything** in [her settings](#-configuration). It deletes the old copies too, and while she runs it waits for her next start. Memories from `--session` stay. To keep a copy, rename the file instead. `data/place.json` has the city she found for the weather.
+- To make her forget everything, use **Forget everything** in [her settings](#-configuration). It deletes her timers, reminders, routines and the old copies too, and while she runs it waits for her next start. Memories from `--session` stay. To keep a copy, rename the file instead. `data/place.json` has the city she found for the weather and `data/pet.json` where she stands on the desktop.
 - Memory from an older version is converted on the first start, and the original stays next to it as a `.bak` file, or `.bak2` and so on when there is one already. The old summary turns into facts the first time you go quiet.
-- `logs/` has a log for each day, with everything you said to her and what she noticed. Delete them whenever you like, her settings have a button for it.
+- `logs/` has a log for each day, more on a day with a lot going on, with everything you said to her and what she noticed. `ollama.log` is Ollama's own, from when she started it. Delete them whenever you like, her settings have a button for it.
 - Your voice, her memory and the logs stay on your computer, see [Offline and privacy](#offline-and-privacy).
 
 ## 🩺 Troubleshooting
@@ -402,14 +433,17 @@ How much she can do depends on the system:
 - **`Failed to connect to Ollama`**: She starts Ollama herself when it's installed on this computer. If that fails too, start the Ollama app, or `ollama serve` on Linux, then start Asuka again. When Linux runs Ollama as a service, she leaves it to you: `sudo systemctl start ollama`. If Ollama runs on another computer or port, set the `OLLAMA_HOST` environment variable to its address, she won't try to start that one.
 - **`Asuka is already running with session ...`**: Another window has her open on the same memory, and two of them would save over each other. Close that one first, or give this one its own `--session`.
 - **`Failed to open the microphone`**: No microphone was found or access to it is blocked. On Windows, allow desktop apps under *Settings > Privacy & security > Microphone*. On macOS, allow your terminal app under *System Settings > Privacy & Security > Microphone*. `--text` works without one.
+- **`Failed to open audio output`**: No speakers or headphones were found, or they're turned off. `--devices` lists the ones there are.
+- **`Failed to load`** and the name of the model: Usually it's too big for your RAM or VRAM. Pick a smaller one, see [Her brain](#her-brain).
+- **`Failed to set the hotkey`**: Usually another program already uses `Ctrl+Alt+M`. She runs without a mute key then, pick another one in [her settings](#-configuration).
 - **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers). `--check` has her say back what she heard, so you can tell the mic, the speech recognition and the speakers apart from her brain.
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
 - **She reacts to noise or the TV**: Raise `stt.vad_threshold` to 0.6 or 0.7.
 - **Replies are slow**: A game or anything else using the GPU at the same time slows her down a lot. Otherwise try `llama.model = "llama3.2"`, or `"llama3.2:1b"` on a slow machine, and `stt.model = "small-streaming"`. While she's running, `ollama ps` shows whether the model is on the GPU or the CPU.
 - **PortAudio not found** (Linux): The installer warns about it, and starting stops with `PortAudio library not found`. Install PortAudio, see [Before you start](#before-you-start). Text mode with `--mute` works without it.
-- **`[ERROR] Update failed`**: One of the project's own files was changed. `git status` shows which. Move your changes into `config/config.toml`, undo them with `git checkout -- <file>`, then update again.
-- **Something else**: Every error ends with `Full log:` and the path of today's log file, which has everything that happened. Starting with `--verbose` shows the same in the window. If you open an issue with it, check it for anything private first.
+- **`[ERROR] Update failed`**: You're offline, or one of the project's own files was changed. `git status` shows which. Move your changes into `config/config.toml`, undo them with `git checkout -- <file>`, then update again.
+- **Something else**: An error that stops her ends with `Full log:` and the path of today's log file, which has everything that happened. Starting with `--verbose` shows the same in the window. If you open an issue with it, check it for anything private first.
 
 ## 🔄 Updating
 
@@ -440,14 +474,15 @@ Your chat history is converted on the first start, and the original stays next t
 - Delete the `AsukaAI` folder. That takes her memory, the logs, her voice and the Smart Turn model with it.
 - The speech recognition models are in Moonshine's cache: `%LOCALAPPDATA%\moonshine_voice` on Windows, `~/.cache/moonshine_voice` on Linux, `~/Library/Caches/moonshine_voice` on macOS.
 - Remove the language model with `ollama rm gemma4:e4b`. If nothing else uses Ollama, uninstall it too: in the Windows settings under installed apps, by deleting the app on macOS, or with [these steps](https://docs.ollama.com/linux#uninstall) on Linux.
+- If uv downloaded a Python for her and nothing else uses it, remove it with `uv python uninstall 3.12`.
 - uv can be removed with [these steps](https://docs.astral.sh/uv/getting-started/installation/#uninstallation).
 
 ## 🤝 Contributing
 
 Bug reports, ideas and pull requests are welcome. Open an issue, ask in [Discussions](https://github.com/vancoder1/AsukaAI/discussions), or send a pull request against `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has how to set it up for working on it.
 
-- **Logs**: The window only shows warnings and errors. `logs/` has everything, a file a day, with the file and line each message came from. `--verbose` shows the full log in the window too, between the chat lines.
-- **Timings**: Every reply logs how long it took after you stopped talking, split into the turn detection and the model's first token.
+- **Logs**: The window only shows warnings and errors. `logs/` has everything, a new file each day, with the file and line each message came from. `--verbose` shows the full log in the window too, between the chat lines.
+- **Timings**: Every reply logs how long it took after you stopped talking, split into the turn detection, the model's first token and her voice.
 - **Testing**: `--session test` keeps a test chat out of her real memory, and `--text --mute` doesn't need a microphone or speakers.
 
 If you like her, a ⭐ on the repo helps other people find her.
