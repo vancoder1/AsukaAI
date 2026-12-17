@@ -102,7 +102,8 @@ def close_app(name: Optional[str]) -> Optional[str]:
     # Like 0x03a00003  0 navigator.firefox  host Title
     for line in shell.read(['wmctrl', '-lx']).splitlines():
         parts = line.split(None, 4)
-        if len(parts) >= 3:
+        # Not the terminal she runs in
+        if len(parts) >= 3 and hex(int(parts[0], 16)) != desktop.OWN_WINDOW:
             windows.setdefault(parts[2].split('.')[-1], []).append(parts[0])
     found = actions.best_match(name, list(windows)) if name else None
     if not found:
