@@ -66,7 +66,7 @@ def _news(question: str) -> str:
 def _try(source: Callable[[str], str], question: str) -> str:
     try:
         return source(question)
-    # Also what a broken answer raises, like one without a temperature
+    # Also what a broken answer raises
     except (httpx.HTTPError, ElementTree.ParseError, ValueError, KeyError, TypeError) as e:
         logger.error(f'Failed to look it up with {source.__name__[1:]}: {e}')
         return ''

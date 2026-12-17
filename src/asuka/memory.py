@@ -473,7 +473,7 @@ def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict
     # The oldest facts, like their name, often matter most, so she picks
     facts = _drop_least(chat, facts, limit)
     today = datetime.date.today()
-    # Still too long, so plans that are over go first, then the oldest facts
+    # Still too long, so plans that are over go first, then what came up longest ago
     while facts and tokens(_facts_text(facts)) > limit:
         # Only pinned facts left, so one of those has to go
         candidates = [fact for fact in facts if not PINNED.search(fact['text'])] or facts
