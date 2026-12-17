@@ -288,7 +288,8 @@ def best_match(name: str, names: List[str]) -> Optional[str]:
         score = 1 + len(words) / len(own) if inside else difflib.SequenceMatcher(None, wanted, simple).ratio()
         if score > best_score:
             best, best_score = candidate, score
-    return best if best_score >= 0.8 else None
+    # Any lower and Teams is also Steam
+    return best if best_score >= 0.85 else None
 
 
 def _url(name: str) -> Optional[str]:
