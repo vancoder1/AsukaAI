@@ -499,10 +499,9 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
 def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date, surroundings: str = '') -> str:
     prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.{surroundings}'
     if history['facts']:
-        prompt += '\n\nWhat you know about the user:\n' + '\n'.join(fact['text'] for fact in history['facts'])
+        prompt += '\n\nWhat you know about the user:\n' + _facts_text(history['facts'])
     if history['diary']:
-        prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + '\n'.join(
-            f"{entry_dates(entry)}: {entry['text']}" for entry in history['diary'])
+        prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + _diary_text(history['diary'])
     plans = follow_ups(history, today)
     if plans:
         prompt += "\n\nThese plans of the user happened since you last talked, ask how they went if you haven't yet:\n"
