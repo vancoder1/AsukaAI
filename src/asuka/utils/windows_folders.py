@@ -1,5 +1,4 @@
 import ctypes
-import os
 
 from asuka.utils import logging_config as lc
 

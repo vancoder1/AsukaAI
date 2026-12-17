@@ -599,7 +599,12 @@ class Actions:
         if name in VAGUE:
             return ''
         if name in FOLDERS:
-            if not self.control.open_path(_folder(FOLDERS[name])):
+            try:
+                opened = self.control.open_path(_folder(FOLDERS[name]))
+            # Already in the log, like a folder on a drive that's gone
+            except OSError:
+                opened = False
+            if not opened:
                 return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)
