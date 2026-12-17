@@ -517,7 +517,7 @@ class AIModel:
         self._closed.set()
         self._interrupt_upkeep()
         self._wait_for(self._upkeep_thread)
-        # A late ping would load it again, and a slow one holds up quitting
+        # A ping after the unload would load the model again, and a slow one would hold up quitting
         self.ping_client.close()
         self._wait_for(self.pinger)
         try:
