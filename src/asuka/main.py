@@ -1,3 +1,4 @@
+import _thread
 import argparse
 import os
 import queue
@@ -71,6 +72,7 @@ class ConversationManager:
             self._stop_telemetry()
         self.stt = None if text_mode else self._initialize_stt()
         self.hotkeys = self._initialize_hotkeys() if self.stt else []
+        self.keyboard = self._initialize_keyboard() if self.stt and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
         if self.actions:
@@ -134,6 +136,10 @@ class ConversationManager:
             logger.error(f'Failed to read {setting}: {e}')
             raise console.Failure(f'Failed to read {setting}', 'Write it like ctrl+alt+m, f9 or mouse4')
 
+    def _initialize_keyboard(self) -> Any:
+        from asuka.utils import keyboard
+        return keyboard.Keyboard(lambda: not self.stt.listening, self._on_typed)
+
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
         return ai_model.AIModel(session_id=self.session_id, senses=self.senses, actions=self.actions)
@@ -143,6 +149,8 @@ class ConversationManager:
             self.stt.start()
             for hotkey in self.hotkeys:
                 hotkey.start()
+            if self.keyboard:
+                self.keyboard.start()
             muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if MUTE_HOTKEY else ''
             ready = f'Ready, hold {TALK_KEY.title()} to talk' if TALK_KEY else 'Listening, just start talking'
             logger.info(ready)
@@ -163,10 +171,7 @@ class ConversationManager:
                     continue
                 self.reply(input_text, time.time())
             else:
-                text, speech_end = self._next_turn()
-                # A muted mic drops what it heard, an alarm still gets said
-                if not self.stt.muted or not text.strip():
-                    self.reply(text, speech_end)
+                self.reply(*self._next_turn())
 
     def _show_memory(self) -> None:
         history = self.asuka_ai.history
@@ -191,25 +196,31 @@ class ConversationManager:
 
     def _next_turn(self) -> Tuple[str, float]:
         while True:
+            turns = [self._wait_for_turn()]
+            # Everything said while she was busy gets one answer, not one each
+            while not self.turns.empty():
+                turns.append(self.turns.get())
+            self.stt.restart()
+            # A muted mic drops what it heard, but not what was typed or an alarm
+            turns = [turn for turn in turns if not (turn[2] and self.stt.muted)]
+            if turns:
+                return ' '.join(text for text, _, _ in turns if text), turns[-1][1]
+
+    # The text, when it ended and if it came from the mic
+    def _wait_for_turn(self) -> Tuple[str, float, bool]:
+        while True:
             try:
                 # The timeout lets Ctrl+C through on Windows
-                text, speech_end = self.turns.get(timeout=0.1)
-                break
+                return self.turns.get(timeout=0.1)
             except queue.Empty:
                 self.stt.check_mic()
-        # Everything said while she was busy gets one answer, not one each
-        while not self.turns.empty():
-            more, speech_end = self.turns.get()
-            text = f'{text} {more}'
-        self.stt.restart()
-        return text, speech_end
 
     def _on_turn(self, text: str, speech_end: float) -> None:
         # Talking that started just before her reply did never got to stop it
         if self._replying:
             self.interrupt()
         # Last, or she could stop the reply to this one
-        self.turns.put((text, speech_end))
+        self.turns.put((text, speech_end, True))
 
     # Runs on the timer's own thread
     def _on_alarm(self, text: str) -> None:
@@ -219,7 +230,7 @@ class ConversationManager:
             console.window.print(text, style='asuka', markup=False)
         else:
             # An empty turn, so she says it without anyone talking first
-            self.turns.put(('', time.time()))
+            self.turns.put(('', time.time(), False))
 
     # Runs on the microphone's thread
     def _on_speech(self) -> None:
@@ -228,6 +239,17 @@ class ConversationManager:
         else:
             # Talking stops her memory work, the network call it makes can't hold up the mic
             threading.Thread(target=self.asuka_ai.heard, daemon=True).start()
+
+    # Runs on the keyboard's thread
+    def _on_typed(self, text: str) -> None:
+        if text.lower() == 'exit':
+            # The same as Ctrl+C
+            _thread.interrupt_main()
+        elif text.lower() == '/memory':
+            self._show_memory()
+        else:
+            self._on_speech()
+            self.turns.put((text, time.time(), False))
 
     # Shows the reply without its mood tags, the voice still gets them
     def _printed(self, tokens: Iterable[str]) -> Generator[str, None, None]:
@@ -316,6 +338,8 @@ class ConversationManager:
         console.stop()
         for hotkey in self.hotkeys:
             hotkey.close()
+        if self.keyboard:
+            self.keyboard.close()
         if self.stt:
             self.stt.close()
         if self.tts:
