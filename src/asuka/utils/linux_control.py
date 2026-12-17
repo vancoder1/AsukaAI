@@ -3,7 +3,7 @@ import glob
 import os
 import re
 import subprocess
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from asuka import actions
 from asuka.utils import linux_desktop as desktop

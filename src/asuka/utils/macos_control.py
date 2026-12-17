@@ -1,6 +1,6 @@
 import glob
 import os
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from asuka import actions
 from asuka.utils import macos_desktop as desktop

@@ -1,7 +1,7 @@
 import os
 import re
 import shutil
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 
 from asuka.utils import shell
 
