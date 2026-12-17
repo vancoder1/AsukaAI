@@ -179,8 +179,9 @@ FOLDERS = {'downloads': 'Downloads', 'download': 'Downloads', 'documents': 'Docu
            'photos': 'Pictures', 'music': 'Music', 'videos': 'Videos', 'desktop': 'Desktop', 'home': ''}
 # Steps of 10% feel like one press of the volume keys, only bigger
 STEP = 10
-# Seconds an app gets to show up before its window can be moved
+# Seconds an app gets to show up before its window can be moved, and between looks for it
 OPEN_WAIT = 5
+OPEN_GAP = 0.25
 # Seconds after which one that went off counts as late, like after the computer slept
 LATE = 60
 NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
@@ -625,9 +626,9 @@ class Actions:
         name = None if _is_this(what) else what
         app = self.control.arrange(name, how)
         # One she opened in the same breath needs a moment
-        tries = OPEN_WAIT if name and any(command['action'] == 'open' for command in self._did) else 0
+        tries = OPEN_WAIT / OPEN_GAP if name and any(command['action'] == 'open' for command in self._did) else 0
         while not app and tries:
-            time.sleep(1)
+            time.sleep(OPEN_GAP)
             app = self.control.arrange(name, how)
             tries -= 1
         if not app:
@@ -809,8 +810,6 @@ class Actions:
         return 'You are putting their computer to sleep once you finish talking, so say goodnight'
 
     def _screenshot(self, what: str, when: str, level: Optional[int]) -> str:
-        folder = os.path.join(os.path.expanduser('~'), 'Pictures', 'Screenshots')
-        path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
         try:
             folder = os.path.join(_folder('Pictures'), 'Screenshots')
             path = os.path.join(folder, f"Screenshot {datetime.datetime.now():%Y-%m-%d %H%M%S}.png")
