@@ -295,9 +295,10 @@ class ConversationManager:
             self.stt.close()
         if self.tts:
             self.tts.close()
-        self.asuka_ai.close()
+        # Before her memory work, one that goes off during it would be gone without being said
         if self.actions:
             self.actions.close()
+        self.asuka_ai.close()
         if self.senses:
             self.senses.close()
         if self.session_lock:

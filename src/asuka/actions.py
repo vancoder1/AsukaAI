@@ -13,6 +13,7 @@ from urllib.parse import quote_plus
 import httpx
 import mss
 
+from asuka import console
 from asuka import memory
 from asuka.memory import Chat
 from asuka.utils import config
@@ -149,6 +150,7 @@ SURE = {'look_up': re.compile(rf'\b({LOOK_UP})\b', re.I),
         'forecast': re.compile(rf'\b({FORECAST})\b', re.I),
         'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
         'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
+        'cancel_timer': re.compile(r'\b(cancel|timers?|remind\w*|alarms?|wake me)\b', re.I),
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
                            r'playing|spotify|youtube|sound|it off)\b', re.I)}
@@ -159,6 +161,9 @@ YES_THANKS = re.compile(r'^(\W*(?:yes|yeah|yep|yup|sure|ok|okay)\b.*)\b(?:thanks
 FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
+# Which timers they mean, what's left without these is its name
+KIND = re.compile(r'\b(all|both|every|everything|timers?|reminders?|alarms?)\b', re.I)
+SEVERAL = re.compile(r'\b(all|both|every|everything|timers|reminders|alarms)\b', re.I)
 EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
@@ -187,7 +192,12 @@ NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seve
            'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
            'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90}
 UNITS = {'h': 3600, 'm': 60, 's': 1}
-LENGTH = re.compile(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
+LENGTH = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
+DAYS = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(day|week)s?\b( and a half)?')
+LOOSE_TIME = re.compile(r'\d|\b(morning|afternoon|evening|night|tonight)\b')
+# She can't read real dates, so she asks instead of taking it for today
+DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|months?|years?|'
+                  r'weekend|next week)\b')
 CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
@@ -206,13 +216,18 @@ ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
 
 def _words_to_digits(text: str) -> str:
     def number(found: re.Match) -> str:
-        return str(sum(NUMBERS[word] for word in found.group(0).split()))
-    text = re.sub(rf"\b({'|'.join(NUMBERS)})( ({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
+        return str(sum(NUMBERS[word] for word in re.split('[ -]', found.group(0))))
+    text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
-    return re.sub(r'\ban? (hour|minute|second)', r'1 \1', text)
+    text = re.sub(r'\bhalf an? day\b', '12 hours', text)
+    text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
+    text = re.sub(r'\b(a )?quarter of an hour\b', '15 minutes', text)
+    text = re.sub(r'\b((the|a) )?day after tomorrow\b', '2 days', text)
+    text = re.sub(r'\b(\d+) and a half (?=hour|minute|day|week)', r'\1.5 ', text)
+    return re.sub(r'\ban? (hour|minute|second|day|week)', r'1 \1', text)
 
 
-def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datetime:
+def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.date) -> datetime.datetime:
     if found.group(4):
         hour, minute = (12 if found.group(4) == 'noon' else 0), 0
     else:
@@ -228,7 +243,6 @@ def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datet
     guess = not half and hour < 12 and not found.group(4) and not morning
     if guess and (hour < 7 or re.search(r'\b(tonight|evening|afternoon)\b', text)):
         hour, guess = hour + 12, False
-    day = now.date()
     days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
@@ -239,14 +253,30 @@ def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datet
     return due
 
 
+# In seconds, 0 when there is none
+def _length(text: str) -> float:
+    return sum((float(number) + (0.5 if half else 0)) * UNITS[unit[0]] for number, unit, half in LENGTH.findall(text))
+
+
 def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
     text = _words_to_digits(when.lower())
-    seconds = sum(float(number) * UNITS[unit[0]] * (1.5 if half else 1)
-                  for number, unit, half in LENGTH.findall(text))
-    if seconds:
-        return now + datetime.timedelta(seconds=seconds)
-    found = CLOCK.search(text)
-    return _clock(found, text, now) if found else None
+    if DATE.search(text):
+        return None
+    days = sum((float(number) + (0.5 if half else 0)) * (7 if unit == 'week' else 1)
+               for number, unit, half in DAYS.findall(text))
+    text = DAYS.sub('', text)
+    seconds = _length(text)
+    # Like in 2 days in the morning, there she has to ask when
+    if days and not seconds and not CLOCK.search(text) and LOOSE_TIME.search(text):
+        return None
+    try:
+        later = now + datetime.timedelta(days=days, seconds=seconds)
+    except OverflowError:
+        return None
+    found = None if seconds else CLOCK.search(text)
+    if found:
+        return _clock(found, text, now, later.date())
+    return later if later > now else None
 
 
 # Like 10 minutes, or 10 minute when it goes before a word like timer
@@ -263,6 +293,8 @@ def clock_text(due: datetime.datetime, now: datetime.datetime) -> str:
         return clock
     if due.date() == now.date() + datetime.timedelta(days=1):
         return f'tomorrow at {clock}'
+    if due.date() > now.date() + datetime.timedelta(days=6):
+        return f'{due:%A, %B} {due.day} at {clock}'
     return f"{due.strftime('%A')} at {clock}"
 
 
@@ -315,10 +347,16 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
+def _timer_name(what: str) -> str:
+    return re.sub(r'\b(the|my|of|them|one|for|and|to)\b', '', KIND.sub('', what.lower())).strip()
+
+
 # 'Turn the brightness up to 80' comes back as brightness_up with level 80
 def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
         return {**command, 'action': 'show_desktop'}
+    if command['action'] == 'cancel_timer' and not _timer_name(command['what']):
+        return {**command, 'what': ' '.join(KIND.findall(text)) or command['what']}
     name = re.sub('_(up|down)$', '', command['action'])
     if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
         return command
@@ -342,7 +380,9 @@ def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: O
             text = YES_THANKS.sub(r'\1please', text)
     prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    return [_corrected(command, text) for command in answer['actions'] if _meant(command, heard)]
+    # A model in the cloud doesn't have to follow the schema
+    commands = [{'what': '', 'when': '', 'level': None, **command} for command in answer['actions'] if command['action'] in ACTIONS]
+    return [_corrected(command, text) for command in commands if _meant(command, heard)]
 
 
 def about() -> str:
@@ -443,12 +483,13 @@ class Actions:
                       for one in saved['timers']]
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             logger.error(f'Failed to read her reminders and routines {self.path}: {e}')
-            raise RuntimeError(f'Failed to read her reminders and routines {self.path}')
+            raise console.Failure(f'Failed to read her reminders and routines {self.path}',
+                                  'Fix it, or rename it to start over without them')
         with self._timers_lock:
             self.routines = routines
             self.timers += timers
             for timer in timers:
-                self._wait_for(timer)
+                self._schedule(timer)
 
     def _save(self) -> None:
         timers = [{'what': timer.what, 'due': timer.due.isoformat(), 'reminder': timer.reminder, 'length': timer.length}
@@ -470,7 +511,7 @@ class Actions:
             return ''
         try:
             commands = self._steps(find_commands(chat, text, self.routines, before))
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
             logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
         self._did = commands
@@ -695,15 +736,15 @@ class Actions:
         timer = Timer(what, due, reminder, (due - now).total_seconds())
         with self._timers_lock:
             self.timers.append(timer)
-            self._wait_for(timer)
+            self._schedule(timer)
             self._save()
         if reminder:
             return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
         name = f' for {what}' if what else ''
         return f'You set a {length_text(timer.length, True)} timer{name}, it goes off at {clock_text(due, now)}'
 
-    # In steps of a minute at most, the wait doesn't count time the computer slept on Linux and macOS
-    def _wait_for(self, timer: Timer) -> None:
+    # A minute at a time, Linux and macOS don't count the time asleep in a wait
+    def _schedule(self, timer: Timer) -> None:
         left = (timer.due - datetime.datetime.now()).total_seconds()
         timer.thread = threading.Timer(max(0.0, min(left, 60)), self._ring, args=(timer,))
         timer.thread.daemon = True
@@ -714,7 +755,7 @@ class Actions:
             if timer not in self.timers:
                 return
             if datetime.datetime.now() < timer.due:
-                self._wait_for(timer)
+                self._schedule(timer)
                 return
             self.timers.remove(timer)
             self._save()
@@ -731,22 +772,37 @@ class Actions:
     def _reminder(self, what: str, when: str, level: Optional[int]) -> str:
         return self._set_timer(what, when, True)
 
+    # By its name, how long it is or when it goes off
+    def _timers_called(self, what: str, when: str, now: datetime.datetime) -> List[Timer]:
+        timers = list(self.timers)
+        # An alarm can be either
+        if ('timer' in what) != ('reminder' in what):
+            timers = [timer for timer in timers if timer.reminder == ('reminder' in what)]
+        name, said = _timer_name(what), f'{_timer_name(what)} {when}'
+        seconds, due = _length(_words_to_digits(said.lower())), due_time(said, now)
+        if not name and not due:
+            return timers
+        found = [timer for timer in timers if timer.what and best_match(name, [timer.what])
+                 or seconds and seconds == round(timer.length) or due == timer.due]
+        if found or not due or seconds or DAY.search(said):
+            return found
+        # Without a day it's any 7 o'clock, not only the next one
+        return [timer for timer in timers if (due - timer.due) % datetime.timedelta(hours=12) == datetime.timedelta(0)]
+
     def _cancel_timer(self, what: str, when: str, level: Optional[int]) -> str:
+        now = datetime.datetime.now()
         with self._timers_lock:
-            name = re.sub(r'\b(the|my|timer|reminder|alarm)\b', '', what.lower()).strip()
-            if name:
-                cancelled = [timer for timer in self.timers if timer.what and best_match(name, [timer.what])]
-            else:
-                cancelled = list(self.timers)
+            cancelled = self._timers_called(what.lower(), when, now)
+            texts = [timer.left_text(now) for timer in cancelled]
+            if len(cancelled) > 1 and not SEVERAL.search(what):
+                return f"They asked you to cancel one, but it could be {' or '.join(texts)}, ask them which"
             for timer in cancelled:
                 timer.thread.cancel()
                 self.timers.remove(timer)
             self._save()
-        if not cancelled and name:
-            return f'They asked you to cancel the {name} timer, but there is none'
         if not cancelled:
-            return 'They asked you to cancel a timer, but none was set'
-        return f"You cancelled {len(cancelled)} timer{'s' if len(cancelled) > 1 else ''} and reminders for them"
+            return f"They asked you to cancel {what or 'a timer'}, but there is none like that"
+        return f"You cancelled {' and '.join(texts)} for them"
 
     def _timers(self, what: str, when: str, level: Optional[int]) -> str:
         now = datetime.datetime.now()
