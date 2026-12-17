@@ -49,7 +49,8 @@ def idle_seconds() -> Optional[float]:
     return int(found.group(1)) / 1000 if found else None
 
 
-def now_playing() -> Optional[Tuple[str, str]]:
+# The player, the title and the artist. With more players open the first one is often paused
+def playing() -> Optional[Tuple[str, str, str]]:
     if not PLAYERCTL:
         return None
     players = shell.read(['playerctl', '--all-players', 'metadata', '--format',

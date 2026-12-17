@@ -36,7 +36,6 @@ def apps() -> Dict[str, str]:
 
 
 def media(action: str) -> bool:
-    playing = 'Playing' in desktop._run(['playerctl', '--all-players', 'status']) if desktop.PLAYERCTL else False
     if action == 'pause':
         return bool(desktop.playing()) and shell.run(['playerctl', '--all-players', 'pause'])
     if action == 'play':
