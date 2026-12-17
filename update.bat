@@ -51,6 +51,7 @@ for /f "tokens=*" %%b in ('git rev-parse --abbrev-ref HEAD') do set "BRANCH=%%b"
     echo Updating dependencies...
     uv sync --locked || (
         echo [ERROR] Dependency update failed
+        echo [HELP] Close Asuka if she's running, then run this again
         goto end
     )
     echo Update complete!

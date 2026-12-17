@@ -116,10 +116,13 @@ class Tray:
             # Started hidden, so this is the only way to know she's done loading
             if self._state == 'starting' and self.hidden:
                 self.icon.notify('Just start talking', 'Asuka is listening')
+            # An open menu closes when it's updated, and only these two change it
+            menu_changed = self._state == 'starting' or 'mic muted' in (state, self._state)
             self._state = state
             self.icon.icon = self._images.get(state, self._images[''])
             self.icon.title = f'Asuka · {state}'
-            self.icon.update_menu()
+            if menu_changed:
+                self.icon.update_menu()
 
     def _read_state(self) -> str:
         status = console.status
@@ -149,6 +152,14 @@ class Tray:
             return
         self._settings = subprocess.Popen([sys.executable, '-m', 'asuka.settings_window'], cwd=ROOT,
                                           creationflags=subprocess.CREATE_NO_WINDOW)
+        threading.Thread(target=self._wait_for_settings, args=(self._settings,), daemon=True).start()
+
+    def _wait_for_settings(self, settings: subprocess.Popen) -> None:
+        if settings.wait():
+            logger.error('Failed to open her settings')
+            self.icon.notify('There may be a mistake in config/config.toml', "Her settings didn't open")
+        # Starting with Windows can be changed there too
+        self.icon.update_menu()
 
     def _open_config(self) -> None:
         if not os.path.exists(config.USER_CONFIG):
