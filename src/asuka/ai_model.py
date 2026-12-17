@@ -350,20 +350,6 @@ class AIModel:
     def _update_memory(self) -> bool:
         today = datetime.date.today().isoformat()
         changed = False
-        while self._waiting is None and not self._stop_upkeep.is_set() and self.history['old_summary']:
-            # In one go a long summary only gives a fact or two
-            piece, rest = memory.summary_piece(self.history['old_summary'], CHUNK_TOKENS)
-            try:
-                facts = memory.facts_from_notes(self._upkeep_chat, self.history['facts'], ' '.join(piece), today)
-            except json.JSONDecodeError as e:
-                if self._stop_upkeep.is_set():
-                    raise
-                # It would fail the same way every time, the diary and the .bak still have this part
-                logger.error(f'Failed to read the facts in a piece of the old summary, skipping it: {e}')
-                facts = self.history['facts']
-            self._save(facts=facts, old_summary=rest)
-            self._fit_memory()
-            changed = True
         normal_size = min(self.max_token_limit // 2, CHUNK_TOKENS)
         size = normal_size
         while not self._stop_upkeep.is_set() and self.history['messages'] and (
@@ -511,7 +497,7 @@ class AIModel:
             self._write()
         if self._over_hard_limit():
             self._start_upkeep()
-        elif self.history['old_summary'] or self._recent_tokens() > self.max_token_limit:
+        elif self._recent_tokens() > self.max_token_limit:
             with self._lock:
                 if self._timer:
                     self._timer.cancel()

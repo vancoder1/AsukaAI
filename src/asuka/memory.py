@@ -61,19 +61,6 @@ FACTS_SCHEMA = {
     },
     'required': ['user_said', 'facts', 'no_longer_true'],
 }
-# The summary from before facts mixes what the user said with her jokes, often in one sentence
-NOTES_PROMPT = ("You keep a list of facts about the user, so you remember them later. Before, you kept notes about the user "
-                "instead, and now they get turned into facts.\n\nKnown facts:\n{facts}\n\nThe notes:\n{notes}\n\n"
-                "Write down every fact about the user and their life from the notes: their name, people, pets, work, plans "
-                "with their dates, likes and dislikes, things that happened to them. Write each fact as one short sentence "
-                "starting with 'The user'. The notes also tell what you said back, calling you Asuka or the AI. You joke and "
-                "make things up, so leave out everything you said, even when it's in the same sentence as a fact about the "
-                "user. Don't repeat known facts.")
-NOTES_SCHEMA = {
-    'type': 'object',
-    'properties': {'facts': {'type': 'array', 'items': {'type': 'string'}}},
-    'required': ['facts'],
-}
 DIARY_PROMPT = ("You keep a diary of your conversations with the user, so you remember them later.\n\n"
                 "What you know about the user:\n{facts}\n\n"
                 "What you wrote about this day before: {earlier}\n\n"
@@ -108,7 +95,7 @@ def tokens(text: str) -> int:
 
 
 def _empty() -> Dict[str, Any]:
-    return {'facts': [], 'diary': [], 'messages': [], 'old_summary': ''}
+    return {'facts': [], 'diary': [], 'messages': []}
 
 
 def load(path: str) -> Dict[str, Any]:
@@ -124,23 +111,12 @@ def load(path: str) -> Dict[str, Any]:
     if isinstance(history, dict):
         # A hand edited file can be missing a part, that part starts out empty
         return {**_empty(), **history}
-    # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
-    # a .bak with the only full copy of the history from before that, so it never gets written over
-    backup, number = f'{path}.bak', 1
-    while os.path.exists(backup):
-        number += 1
-        backup = f'{path}.bak{number}'
-    shutil.copyfile(path, backup)
-    converted = _empty()
-    if isinstance(history, list):
-        roles = {'human': 'user', 'ai': 'assistant'}
-        converted['messages'] = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
-                                 for message in history if message['type'] in roles]
-    else:
-        converted['messages'] = [{**message, 'time': None} for message in history['messages']]
-        if history['summary']:
-            converted['diary'] = [{'start': None, 'end': datetime.date.today().isoformat(), 'text': history['summary']}]
-            converted['old_summary'] = history['summary']
+    # A LangChain history from before version 2, the .bak keeps the original
+    shutil.copyfile(path, f'{path}.bak')
+    roles = {'human': 'user', 'ai': 'assistant'}
+    messages = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
+                for message in history if message['type'] in roles]
+    converted = {**_empty(), 'messages': messages}
     # Saved right away, otherwise every start until her first reply makes another .bak
     save(path, converted)
     return converted
@@ -276,14 +252,6 @@ def _day(message: Dict[str, Any]) -> Optional[str]:
     return message['time'][:10] if message['time'] else None
 
 
-def summary_piece(summary: str, limit: int) -> Tuple[List[str], str]:
-    sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
-    piece = [sentences.pop(0)]
-    while sentences and tokens(' '.join(piece + sentences[:1])) <= limit:
-        piece.append(sentences.pop(0))
-    return piece, ' '.join(sentences)
-
-
 def by_day(messages: List[Dict[str, Any]]) -> List[Tuple[Optional[str], List[Dict[str, Any]]]]:
     days = list(dict.fromkeys(_day(message) for message in messages))
     return [(day, [message for message in messages if _day(message) == day]) for day in days]
@@ -367,13 +335,6 @@ def update_facts(chat: Chat, facts: List[Dict[str, str]], text: str, day: str) -
     changes = json.loads(chat(FACTS_PROMPT.format(facts=known, conversation=text), FACTS_SCHEMA, 1024))
     # A fact only goes when the user really said so, a made up quote doesn't count
     changes['no_longer_true'] = [item for item in changes['no_longer_true'] if _user_said(item['user_words'], text)]
-    return apply_fact_changes(facts, changes, day)
-
-
-def facts_from_notes(chat: Chat, facts: List[Dict[str, str]], notes: str, day: str) -> List[Dict[str, str]]:
-    known = _numbered(facts) or 'None yet.'
-    answer = json.loads(chat(NOTES_PROMPT.format(facts=known, notes=notes), NOTES_SCHEMA, 1024))
-    changes = {'facts': [{'fact': text, 'replaces': None} for text in answer['facts']], 'no_longer_true': []}
     return apply_fact_changes(facts, changes, day)
 
 
