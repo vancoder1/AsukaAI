@@ -149,6 +149,9 @@ def save(path: str, history: Dict[str, Any]) -> None:
     temp_path = f'{path}.tmp'
     with open(temp_path, 'w', encoding='utf-8') as file:
         json.dump(history, file, indent=4, ensure_ascii=False)
+        # Without it a power cut can leave an empty file behind
+        file.flush()
+        os.fsync(file.fileno())
     os.replace(temp_path, path)
 
 
