@@ -131,9 +131,8 @@ class SettingsWindow:
         self.keyterms = self._add_text(tab, 'stt.keyterms', 'Names she mishears', ', '.join(config.get('stt.keyterms')),
                                        _terms, 'With commas between them, keep Asuka in')
         if sys.platform == 'win32':
-            self.hotkey = self._add_text(tab, 'stt.mute_hotkey', 'Mute key', config.get('stt.mute_hotkey'), str.strip)
-            self.talk_key = self._add_text(tab, 'stt.talk_key', 'Talk key', config.get('stt.talk_key'), str.strip,
-                                           'Hold it to talk, like f9 or mouse4, or leave it empty')
+            self.hotkey = self._add_text(tab, 'stt.mute_hotkey', 'Mute key, like f9', config.get('stt.mute_hotkey'), str.strip)
+            self.talk_key = self._add_text(tab, 'stt.talk_key', 'Hold to talk, like mouse4', config.get('stt.talk_key'), str.strip)
         self.max_pause = self._add_slider(tab, 'stt.max_pause', 'Waits while you think', 0.5, 5, 0.5, 's')
         self.interrupt_after = self._add_slider(tab, 'stt.interrupt_after', 'Talk to stop her for', 0.1, 1, 0.1, 's')
         self.vad_threshold = self._add_slider(tab, 'stt.vad_threshold', 'Ignore noise', 0.3, 0.9, 0.1, '')
@@ -369,7 +368,7 @@ def _set_startup(on: bool) -> None:
 
 
 def _store(changes: Dict[str, Any], startup: Optional[bool]) -> None:
-    for key, title in (('stt.mute_hotkey', 'Mute key'), ('stt.talk_key', 'Talk key')):
+    for key, title in (('stt.mute_hotkey', 'Mute key'), ('stt.talk_key', 'Hold to talk')):
         if changes.get(key):
             _check_hotkey(title, changes[key])
     if 'senses.city' in changes:
