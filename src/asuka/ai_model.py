@@ -514,7 +514,7 @@ class AIModel:
         # The last save may have failed
         with self._lock:
             self._write()
-        # A ping after the unload would load the model again, and a slow one would hold up quitting
+        # A late ping would load it again, and a slow one holds up quitting
         self.ping_client.close()
         self._wait_for(self.pinger)
         try:
