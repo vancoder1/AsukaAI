@@ -49,6 +49,11 @@ class Failure(RuntimeError):
         self.hint = hint
 
 
+# The end of what was said or typed is the part that's changing
+def _end(text: str) -> str:
+    return text if len(text) <= 60 else f'…{text[-59:]}'
+
+
 class Status:
     # Set from several threads, the live view reads it on each refresh
     def __init__(self):
@@ -60,6 +65,10 @@ class Status:
         self.remembering = False
         self.catching_up = False
         self.muted = False
+        # Empty when she listens all the time
+        self.talk_key = ''
+        self.held = False
+        self.typed = ''
 
     def hear(self, level: float) -> None:
         self.level = max(level, self.level * METER_FALL)
@@ -72,20 +81,20 @@ class Status:
     def line(self, spinner: Spinner) -> Any:
         if self.catching_up:
             return self._spinning(spinner, 'catching up on memory…')
-        if self.muted:
-            return Text.assemble(('● ', 'warn'), ('mic muted', 'dim'))
         if self.speaking:
             return Text.assemble(('● ', 'asuka'), ('speaking', 'dim'))
         if self.thinking:
             return self._spinning(spinner, 'thinking…')
+        if self.muted:
+            return Text.assemble(('● ', 'warn'), ('mic muted, type to her instead', 'dim'))
         if self.waiting:
             return Text.assemble(('● ', 'you'), ('go on…', 'dim'))
         if self.heard:
-            # The end of what was said is the part that's changing
-            heard = self.heard if len(self.heard) <= 60 else f'…{self.heard[-59:]}'
-            return Text.assemble(('● ', 'you'), ('hearing you  ', 'dim'), (f'"{heard}"', 'you'))
+            return Text.assemble(('● ', 'you'), ('hearing you  ', 'dim'), (f'"{_end(self.heard)}"', 'you'))
         if self.remembering:
             return self._spinning(spinner, 'remembering…')
+        if self.talk_key and not self.held:
+            return Text.assemble(('● ', 'dim'), (f'hold {self.talk_key} to talk, or type', 'dim'))
         return Text.assemble(('● ', 'ok'), ('listening  ', 'dim'), (self.meter(), 'ok'))
 
     def _spinning(self, spinner: Spinner, text: str) -> Spinner:
@@ -124,6 +133,8 @@ class _View:
             self.spinner.update(text=Text.assemble(('Asuka ', 'asuka'), ('is thinking…', 'dim')))
         if self.listening:
             parts.append(status.line(self.spinner))
+            if status.typed and (status.muted or status.talk_key):
+                parts.append(Text.assemble(('You: ', 'you'), f'{_end(status.typed)}▏'))
         return parts
 
     def _reply_lines(self, text: str) -> Text:
@@ -200,6 +211,11 @@ def you(text: str) -> None:
 
 def ask() -> str:
     return window.input(Text('You: ', 'you'))
+
+
+def type_text(text: str) -> None:
+    status.typed = text
+    _redraw()
 
 
 def reply_started() -> None:

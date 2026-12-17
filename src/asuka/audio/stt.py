@@ -43,6 +43,8 @@ KEYTERM_BOOST = 4
 LINE_THRESHOLD = 0.3
 # Seconds without a call from the mic before it counts as gone, bluetooth ones start slow
 MIC_TIMEOUT = 5.0
+# Seconds she goes on listening once the talk key is up, people let go on the last word
+TALK_TAIL = 0.25
 # Samples a stream can take before it starts over, each update goes over all of them again
 LONG_STREAM = 60 * SAMPLE_RATE
 
@@ -58,7 +60,8 @@ class STT(TranscriptEventListener):
                  vad_window: float = VAD_WINDOW,
                  max_pause: float = MAX_PAUSE,
                  interrupt_after: float = INTERRUPT_AFTER,
-                 microphone: Union[str, int] = MICROPHONE):
+                 microphone: Union[str, int] = MICROPHONE,
+                 push_to_talk: bool = False):
         self.on_turn = on_turn
         self.on_speech = on_speech
         self.language = language
@@ -68,9 +71,13 @@ class STT(TranscriptEventListener):
         self.vad_window = vad_window
         self.max_pause = max_pause
         self.interrupt_after = interrupt_after
+        self.push_to_talk = push_to_talk
         self.device = devices.find(microphone, 'input')
         self.started_at = 0.0
         self.muted = False
+        self._held_until = 0.0
+        self._was_listening = False
+        self._stopping = False
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
         self._heard_at = 0.0
@@ -190,16 +197,29 @@ class STT(TranscriptEventListener):
         self._voiced_spans = []
         self._fed = 0
 
+    def hold(self) -> None:
+        self._held_until = float('inf')
+
+    def let_go(self) -> None:
+        self._held_until = time.time() + TALK_TAIL
+
+    @property
+    def listening(self) -> bool:
+        return not self.muted and (not self.push_to_talk or time.time() < self._held_until)
+
     # On the mic's thread, so Moonshine gets the audio on another one
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
         self._heard_at = time.time()
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
-        if self.muted:
+        listening = self.listening
+        if not listening:
             audio = np.zeros_like(audio)
         if len(audio):
             console.status.hear(float(np.sqrt(np.mean(audio ** 2))))
         voiced = False
-        paused = False
+        event = ''
+        # Someone who holds a key is talking for sure, her echo doesn't matter then
+        learning = self.echo_canceller.learning and not self.push_to_talk
         for probability in self.voice_detector.hear(audio):
             if probability > self.vad_threshold:
                 self._voiced += 1
@@ -208,23 +228,29 @@ class STT(TranscriptEventListener):
                 self._voiced = 0
                 self._quiet += 1
                 self._spoke = False
-            learning = self.echo_canceller.learning
             if not self._spoke and self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed):
                 self._spoke = True
                 self.on_speech()
-            voiced = voiced or self._voiced >= (LEARNING_CHUNKS if learning else 1)
+            # The detector still hears a voice for a moment after the mic went off
+            voiced = voiced or (listening and self._voiced >= (LEARNING_CHUNKS if learning else 1))
             # A blip like a click or a bit of her echo isn't worth asking Smart Turn about
             self._talking = self._talking or self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed)
             if self._talking and self._quiet == QUIET_CHUNKS:
                 self._talking = False
-                paused = True
-        self._heard.put((audio, voiced, paused))
+                # The talk key says when they're done, not a pause
+                event = '' if self.push_to_talk else 'paused'
+        # Nobody looks at the event of an empty block
+        if len(audio):
+            if self._was_listening and not listening:
+                event = 'muted' if self.muted else 'let go'
+            self._was_listening = listening
+        self._heard.put((audio, voiced, event))
 
     def _transcribe(self) -> None:
         while not self._closed.is_set():
             pieces = [self._heard.get()]
-            # What piled up while Moonshine was busy goes in as one update
-            while not self._heard.empty():
+            # What piled up while Moonshine was busy goes in at once, up to the end of a turn
+            while not self._heard.empty() and pieces[-1][2] not in ('muted', 'let go'):
                 pieces.append(self._heard.get())
             audio = np.concatenate([piece for piece, _, _ in pieces])
             if not len(audio):
@@ -237,7 +263,10 @@ class STT(TranscriptEventListener):
                     self._fed += len(piece)
                 try:
                     self.stream.add_audio(audio, SAMPLE_RATE)
-                    if any(paused for _, _, paused in pieces):
+                    events = {event for _, _, event in pieces}
+                    if 'muted' in events or 'let go' in events:
+                        self._stop_listening('muted' in events)
+                    elif 'paused' in events:
                         self._end_line_early()
                     # With music on nobody may take a turn for hours, a second of quiet never cuts a word
                     elif self._fed > LONG_STREAM and not self._lines and self._quiet * voice_detector.CHUNK > SAMPLE_RATE:
@@ -256,6 +285,14 @@ class STT(TranscriptEventListener):
             self._restart_stream()
         finally:
             self._ended_early = False
+
+    def _stop_listening(self, muted: bool) -> None:
+        self._stopping = True
+        try:
+            self._restart_stream()
+        finally:
+            self._stopping = False
+            self._complete(muted)
 
     def on_line_started(self, event: LineStarted) -> None:
         with self._lock:
@@ -289,6 +326,9 @@ class STT(TranscriptEventListener):
                 console.status.heard = ''
                 return
             audio = self._audio
+        # The turn ends when the key goes up, or never when the mic got muted
+        if self.push_to_talk or self._stopping:
+            return
         if self._ended_early or self.turn_detector.is_complete(audio) >= COMPLETE:
             self._complete()
             return
@@ -298,7 +338,7 @@ class STT(TranscriptEventListener):
             self._timer.start()
             console.status.waiting = True
 
-    def _complete(self) -> None:
+    def _complete(self, muted: bool = False) -> None:
         with self._lock:
             if self._timer:
                 self._timer.cancel()
@@ -311,14 +351,14 @@ class STT(TranscriptEventListener):
             console.status.heard = ''
             console.status.waiting = False
         # Half a sentence from before the mic got muted
-        if text and not self.muted:
+        if text and not (muted or self.muted):
             self.on_turn(text, speech_end)
 
     def close(self) -> None:
         if self.mic:
             self.mic.close()
         self._closed.set()
-        self._heard.put((np.zeros(0, dtype=np.float32), False, False))
+        self._heard.put((np.zeros(0, dtype=np.float32), False, ''))
         if self.worker.is_alive():
             self.worker.join()
         # The worker can still start one until it ends

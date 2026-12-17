@@ -1,10 +1,11 @@
+import _thread
 import argparse
 import os
 import queue
 import sys
 import threading
 import time
-from typing import IO, Any, Generator, Iterable, Optional, Tuple
+from typing import IO, Any, Callable, Generator, Iterable, List, Optional, Tuple
 
 from rich.text import Text
 
@@ -25,7 +26,8 @@ logger = lc.configure_logger(__name__)
 LOG_FILE = os.path.relpath(lc.LOG_FILE, ROOT)
 PORTAUDIO_HINT = ('PortAudio is missing, install it with: sudo apt install libportaudio2\n'
                   'Text mode with --mute works without it')
-MUTE_HOTKEY = config.get('stt.mute_hotkey')
+MUTE_HOTKEY = config.get('stt.mute_hotkey') if sys.platform == 'win32' else ''
+TALK_KEY = config.get('stt.talk_key') if sys.platform == 'win32' else ''
 SHOW_PET = config.get('pet.show')
 OFFLINE = config.get('network.offline')
 
@@ -69,7 +71,8 @@ class ConversationManager:
         if not (text_mode and mute):
             self._stop_telemetry()
         self.stt = None if text_mode else self._initialize_stt()
-        self.hotkey = self._initialize_hotkey() if self.stt and MUTE_HOTKEY and sys.platform == 'win32' else None
+        self.hotkeys = self._initialize_hotkeys() if self.stt else []
+        self.keyboard = self._initialize_keyboard() if self.stt and sys.platform == 'win32' else None
         self.tts = None if mute else self._initialize_tts()
         self.asuka_ai = Repeater() if check else self._initialize_ai_model()
         if self.actions:
@@ -113,15 +116,29 @@ class ConversationManager:
         except OSError as e:
             logger.error(f'Failed to load STT: {e}')
             raise console.Failure('Failed to load STT', PORTAUDIO_HINT)
-        return stt.STT(self._on_turn, self._on_speech)
+        return stt.STT(self._on_turn, self._on_speech, push_to_talk=bool(TALK_KEY))
 
-    def _initialize_hotkey(self) -> Any:
+    def _initialize_hotkeys(self) -> List[Any]:
+        hotkeys = []
+        if MUTE_HOTKEY:
+            hotkeys.append(self._initialize_hotkey('stt.mute_hotkey', MUTE_HOTKEY, self.toggle_mic))
+        if TALK_KEY:
+            hotkeys.append(self._initialize_hotkey('stt.talk_key', TALK_KEY, self.hold_to_talk, self.let_go))
+            console.status.talk_key = TALK_KEY.title()
+        return hotkeys
+
+    def _initialize_hotkey(self, setting: str, keys: str, on_press: Callable[[], None],
+                           on_release: Optional[Callable[[], None]] = None) -> Any:
         from asuka.utils import hotkey
         try:
-            return hotkey.Hotkey(MUTE_HOTKEY, self.toggle_mic)
+            return hotkey.Hotkey(keys, on_press, on_release)
         except ValueError as e:
-            logger.error(f'Failed to read stt.mute_hotkey: {e}')
-            raise console.Failure('Failed to read stt.mute_hotkey', 'Write it like ctrl+alt+m or f9')
+            logger.error(f'Failed to read {setting}: {e}')
+            raise console.Failure(f'Failed to read {setting}', 'Write it like ctrl+alt+m, f9 or mouse4')
+
+    def _initialize_keyboard(self) -> Any:
+        from asuka.utils import keyboard
+        return keyboard.Keyboard(lambda: not self.stt.listening, self._on_typed)
 
     def _initialize_ai_model(self) -> ai_model.AIModel:
         logger.info(f"Initializing AI Model (session '{self.session_id}')...")
@@ -130,13 +147,16 @@ class ConversationManager:
     def run(self) -> None:
         if self.stt:
             self.stt.start()
-            if self.hotkey and not self.hotkey.start():
-                self.hotkey = None
-            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if self.hotkey else ''
-            logger.info('Listening, just start talking')
+            for hotkey in self.hotkeys:
+                hotkey.start()
+            if self.keyboard:
+                self.keyboard.start()
+            muting = f'{MUTE_HOTKEY.title()} mutes the mic, ' if MUTE_HOTKEY else ''
+            ready = f'Ready, hold {TALK_KEY.title()} to talk' if TALK_KEY else 'Listening, just start talking'
+            logger.info(ready)
             # With --verbose the log line above is already in the window
             if not console.verbose:
-                console.window.print(f'Listening, just start talking. {muting}Ctrl+C to quit', style='asuka')
+                console.window.print(f'{ready}. {muting}Ctrl+C to quit', style='asuka')
             console.listen()
         else:
             console.window.print('Type to her and press Enter, /memory to see what she remembers, exit to quit',
@@ -151,10 +171,7 @@ class ConversationManager:
                     continue
                 self.reply(input_text, time.time())
             else:
-                text, speech_end = self._next_turn()
-                # A muted mic drops what it heard, an alarm still gets said
-                if not self.stt.muted or not text.strip():
-                    self.reply(text, speech_end)
+                self.reply(*self._next_turn())
 
     def _show_memory(self) -> None:
         history = self.asuka_ai.history
@@ -179,25 +196,31 @@ class ConversationManager:
 
     def _next_turn(self) -> Tuple[str, float]:
         while True:
+            turns = [self._wait_for_turn()]
+            # Everything said while she was busy gets one answer, not one each
+            while not self.turns.empty():
+                turns.append(self.turns.get())
+            self.stt.restart()
+            # A muted mic drops what it heard, but not what was typed or an alarm
+            turns = [turn for turn in turns if not (turn[2] and self.stt.muted)]
+            if turns:
+                return ' '.join(text for text, _, _ in turns if text), turns[-1][1]
+
+    # The text, when it ended and if it came from the mic
+    def _wait_for_turn(self) -> Tuple[str, float, bool]:
+        while True:
             try:
                 # The timeout lets Ctrl+C through on Windows
-                text, speech_end = self.turns.get(timeout=0.1)
-                break
+                return self.turns.get(timeout=0.1)
             except queue.Empty:
                 self.stt.check_mic()
-        # Everything said while she was busy gets one answer, not one each
-        while not self.turns.empty():
-            more, speech_end = self.turns.get()
-            text = f'{text} {more}'
-        self.stt.restart()
-        return text, speech_end
 
     def _on_turn(self, text: str, speech_end: float) -> None:
         # Talking that started just before her reply did never got to stop it
         if self._replying:
             self.interrupt()
         # Last, or she could stop the reply to this one
-        self.turns.put((text, speech_end))
+        self.turns.put((text, speech_end, True))
 
     # Runs on the timer's own thread
     def _on_alarm(self, text: str) -> None:
@@ -207,7 +230,7 @@ class ConversationManager:
             console.window.print(text, style='asuka', markup=False)
         else:
             # An empty turn, so she says it without anyone talking first
-            self.turns.put(('', time.time()))
+            self.turns.put(('', time.time(), False))
 
     # Runs on the microphone's thread
     def _on_speech(self) -> None:
@@ -216,6 +239,17 @@ class ConversationManager:
         else:
             # Talking stops her memory work, the network call it makes can't hold up the mic
             threading.Thread(target=self.asuka_ai.heard, daemon=True).start()
+
+    # Runs on the keyboard's thread
+    def _on_typed(self, text: str) -> None:
+        if text.lower() == 'exit':
+            # The same as Ctrl+C
+            _thread.interrupt_main()
+        elif text.lower() == '/memory':
+            self._show_memory()
+        else:
+            self._on_speech()
+            self.turns.put((text, time.time(), False))
 
     # Shows the reply without its mood tags, the voice still gets them
     def _printed(self, tokens: Iterable[str]) -> Generator[str, None, None]:
@@ -287,11 +321,23 @@ class ConversationManager:
         if self.stt.muted:
             self.interrupt()
 
+    def hold_to_talk(self) -> None:
+        self.stt.hold()
+        console.status.held = True
+        if self._replying and not self.stt.muted:
+            self.interrupt()
+
+    def let_go(self) -> None:
+        self.stt.let_go()
+        console.status.held = False
+
     def close(self) -> None:
         self.interrupt()
         console.stop()
-        if self.hotkey:
-            self.hotkey.close()
+        for hotkey in self.hotkeys:
+            hotkey.close()
+        if self.keyboard:
+            self.keyboard.close()
         if self.stt:
             self.stt.close()
         if self.tts:

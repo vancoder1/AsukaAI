@@ -74,7 +74,7 @@ class Pet:
             state = 'thinking'
         elif status.muted:
             state = 'muted'
-        elif status.heard or status.waiting:
+        elif status.heard or status.waiting or status.held:
             state = 'hearing'
         now = time.time()
         if state not in ('listening', 'muted'):

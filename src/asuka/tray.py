@@ -115,7 +115,8 @@ class Tray:
                 continue
             # Started hidden, so this is the only way to know she's done loading
             if self._state == 'starting' and self.hidden:
-                self.icon.notify('Just start talking', 'Asuka is listening')
+                talk_key = console.status.talk_key
+                self.icon.notify(f'Hold {talk_key} to talk' if talk_key else 'Just start talking', 'Asuka is ready')
             # An open menu closes when it's updated, and only these two change it
             menu_changed = self._state == 'starting' or 'mic muted' in (state, self._state)
             self._state = state
@@ -136,6 +137,8 @@ class Tray:
             return 'thinking'
         if status.heard:
             return 'hearing you'
+        if status.talk_key and not status.held:
+            return f'hold {status.talk_key} to talk'
         return 'listening'
 
     def _toggle_window(self) -> None:
