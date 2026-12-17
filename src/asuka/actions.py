@@ -472,7 +472,7 @@ class Actions:
             self.routines = routines
             self.timers += timers
             for timer in timers:
-                self._wait_for(timer)
+                self._schedule(timer)
 
     def _save(self) -> None:
         timers = [{'what': timer.what, 'due': timer.due.isoformat(), 'reminder': timer.reminder, 'length': timer.length}
@@ -719,7 +719,7 @@ class Actions:
         timer = Timer(what, due, reminder, (due - now).total_seconds())
         with self._timers_lock:
             self.timers.append(timer)
-            self._wait_for(timer)
+            self._schedule(timer)
             self._save()
         if reminder:
             return f"You'll remind them to {what or 'do it'} {clock_text(due, now)}"
@@ -727,7 +727,7 @@ class Actions:
         return f'You set a {length_text(timer.length, True)} timer{name}, it goes off at {clock_text(due, now)}'
 
     # In steps of a minute at most, the wait doesn't count time the computer slept on Linux and macOS
-    def _wait_for(self, timer: Timer) -> None:
+    def _schedule(self, timer: Timer) -> None:
         left = (timer.due - datetime.datetime.now()).total_seconds()
         timer.thread = threading.Timer(max(0.0, min(left, 60)), self._ring, args=(timer,))
         timer.thread.daemon = True
@@ -738,7 +738,7 @@ class Actions:
             if timer not in self.timers:
                 return
             if datetime.datetime.now() < timer.due:
-                self._wait_for(timer)
+                self._schedule(timer)
                 return
             self.timers.remove(timer)
             self._save()
