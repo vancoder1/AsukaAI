@@ -28,12 +28,15 @@ def parse(keys: str) -> Tuple[int, int]:
         if name not in MODIFIERS:
             raise ValueError(f'{name} is not ctrl, alt, shift or win')
         modifiers |= MODIFIERS[name]
+    # These keys have the same code on every layout, a Russian one has no m to look up
+    if len(key) == 1 and key.isascii() and key.isalnum():
+        return modifiers, ord(key.upper())
     if len(key) == 1:
         # The low byte is the key for that letter on the keyboard layout in use
         code = user32.VkKeyScanW(ord(key))
         if code == -1:
             raise ValueError(f"{key} isn't on this keyboard")
-        # Like shift for !, but a letter or digit is just its key, whatever the layout
+        # Like shift for !, but a letter is just its key
         if not key.isalnum():
             for bit, held in HELD.items():
                 if (code >> 8) & bit:
