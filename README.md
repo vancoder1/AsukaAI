@@ -71,7 +71,7 @@ flowchart LR
 
 **Windows**: [Download the ZIP](https://github.com/vancoder1/AsukaAI/archive/refs/heads/main.zip), unpack it where she should live and double-click `install.bat`. Windows may ask first, since it came from the internet.
 
-**Linux and macOS**, or anywhere with [Git](https://git-scm.com/downloads), which the updater needs:
+**Linux and macOS**, or anywhere with [Git](https://git-scm.com/downloads):
 
 ```sh
 git clone https://github.com/vancoder1/AsukaAI.git
@@ -327,7 +327,7 @@ She keeps what she knows about you, a diary of your talks and the recent message
 
 ## 🔄 Updating
 
-Double-click `update.bat` on Windows, or run `./update.sh` on Linux and macOS. Your settings, her memory and the logs stay as they are. If you got the project as a ZIP, get it again with `git clone` once and updates work from then on.
+Double-click `update.bat` on Windows, or run `./update.sh` on Linux and macOS. Your settings, her memory and the logs stay as they are. It works for a ZIP too. If an older `update.bat` says `Git not found` or `This folder is not a git clone`, unpack a [new ZIP](https://github.com/vancoder1/AsukaAI/archive/refs/heads/main.zip) over your folder once, updates work from then on.
 
 <details>
 <summary><b>What to know when you update from an older version</b></summary>
