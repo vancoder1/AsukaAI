@@ -271,6 +271,9 @@ class AIModel:
                     logger.error(f'Failed to keep {self.model_name} loaded: {e}')
 
     def heard(self) -> None:
+        # Every short pause in their voice gets here, mostly with nothing to stop
+        if not self._timer and not (self._upkeep_thread and self._upkeep_thread.is_alive()):
+            return
         # Her next reply needs the room, so the memory work has to finish first
         if self._over_hard_limit():
             return
