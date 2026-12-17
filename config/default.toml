@@ -28,7 +28,7 @@ speakers = ""
 
 [llama]
 # Any model from https://ollama.com/library, a missing one gets pulled on start
-model = "gemma4:e4b"
+model = "MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K"
 # A \ at the end of a line joins it with the next one
 system_prompt = """\
 You are Asuka. You live in the user's computer and they made you, but you're nobody's assistant and you're not \
