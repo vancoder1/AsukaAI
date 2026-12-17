@@ -314,7 +314,7 @@ You are Asuka, a grumpy AI who lives in the user's computer. \
 You answer in one or two short sentences."""
 ```
 
-A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The end of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own. For a tamer Asuka, leave out everything after "change the subject" in the paragraph about being under 18, and the three mentions of swearing above it.
+A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The end of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own. For a tamer Asuka, leave out everything after "change the subject" in the paragraph about being under 18, and the two places that tell her to swear.
 
 A new personality shows fully in a new `--session`. In an old one her recent replies are still in the old voice, and they pull her back to it until they move into her memory.
 
