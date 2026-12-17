@@ -35,7 +35,7 @@ QUIET, PROBLEM = '#b8b8b8', '#ff8a80'
 # The theme's own text is a little small to read
 TEXT_SCALE = 1.15
 # How tall a screen has to be for the window to fit, without any scaling
-SCREEN_HEIGHT = 750
+SCREEN_HEIGHT = 775
 # The taskbar and the title bar
 BARS = '68p'
 BODY = 'SunValleyBodyFont'
