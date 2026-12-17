@@ -42,8 +42,8 @@ SURE = 0.9
 KEYTERM_BOOST = 4
 # At most this, so a short word over her voice still starts a line
 LINE_THRESHOLD = 0.3
-# Seconds without a call from the mic before it counts as gone, and between tries to open it again
-MIC_TIMEOUT = 2.0
+# Seconds without a call from the mic before it counts as gone, bluetooth ones start slow
+MIC_TIMEOUT = 5.0
 # Samples a stream can take before it starts over, each update goes over all of them again
 LONG_STREAM = 60 * SAMPLE_RATE
 

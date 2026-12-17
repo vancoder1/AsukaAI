@@ -373,7 +373,7 @@ def _print_header(session_id: str) -> None:
 
 # Hidden in the tray, nobody sees what Python prints
 def _log_crash(kind: Any, error: Any, trace: Any, *_: Any) -> None:
-    logger.critical('Crashed', exc_info=(kind, error, trace))
+    logger.critical(f'Crashed, {LOG_FILE} has the details: {error!r}', exc_info=(kind, error, trace))
 
 
 def main() -> None:
