@@ -194,6 +194,7 @@ NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seve
 UNITS = {'h': 3600, 'm': 60, 's': 1}
 LENGTH = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
 DAYS = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(day|week)s?\b( and a half)?')
+LOOSE_TIME = re.compile(r'\d|\b(morning|afternoon|evening|night|tonight)\b')
 # She can't read real dates, so she asks instead of taking it for today
 DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|months?|years?|'
                   r'weekend|next week)\b')
@@ -218,6 +219,7 @@ def _words_to_digits(text: str) -> str:
         return str(sum(NUMBERS[word] for word in re.split('[ -]', found.group(0))))
     text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
+    text = re.sub(r'\bhalf an? day\b', '12 hours', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
     text = re.sub(r'\b(a )?quarter of an hour\b', '15 minutes', text)
     text = re.sub(r'\b((the|a) )?day after tomorrow\b', '2 days', text)
@@ -264,6 +266,9 @@ def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
                for number, unit, half in DAYS.findall(text))
     text = DAYS.sub('', text)
     seconds = _length(text)
+    # Like in 2 days in the morning, there she has to ask when
+    if days and not seconds and not CLOCK.search(text) and LOOSE_TIME.search(text):
+        return None
     try:
         later = now + datetime.timedelta(days=days, seconds=seconds)
     except OverflowError:
@@ -343,7 +348,7 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
 
 
 def _timer_name(what: str) -> str:
-    return re.sub(r'\b(the|my|of|them|one|for)\b', '', KIND.sub('', what.lower())).strip()
+    return re.sub(r'\b(the|my|of|them|one|for|and|to)\b', '', KIND.sub('', what.lower())).strip()
 
 
 # 'Turn the brightness up to 80' comes back as brightness_up with level 80
@@ -351,7 +356,7 @@ def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
         return {**command, 'action': 'show_desktop'}
     if command['action'] == 'cancel_timer' and not _timer_name(command['what']):
-        return {**command, 'what': ' '.join(KIND.findall(text))}
+        return {**command, 'what': ' '.join(KIND.findall(text)) or command['what']}
     name = re.sub('_(up|down)$', '', command['action'])
     if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
         return command
@@ -375,7 +380,9 @@ def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: O
             text = YES_THANKS.sub(r'\1please', text)
     prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    return [_corrected(command, text) for command in answer['actions'] if _meant(command, heard)]
+    # A model in the cloud doesn't have to follow the schema
+    commands = [{'what': '', 'when': '', 'level': None, **command} for command in answer['actions'] if command['action'] in ACTIONS]
+    return [_corrected(command, text) for command in commands if _meant(command, heard)]
 
 
 def about() -> str:
@@ -775,8 +782,12 @@ class Actions:
         seconds, due = _length(_words_to_digits(said.lower())), due_time(said, now)
         if not name and not due:
             return timers
-        return [timer for timer in timers if timer.what and best_match(name, [timer.what])
-                or seconds == round(timer.length) or due == timer.due]
+        found = [timer for timer in timers if timer.what and best_match(name, [timer.what])
+                 or seconds and seconds == round(timer.length) or due == timer.due]
+        if found or not due or seconds or DAY.search(said):
+            return found
+        # Without a day it's any 7 o'clock, not only the next one
+        return [timer for timer in timers if (due - timer.due) % datetime.timedelta(hours=12) == datetime.timedelta(0)]
 
     def _cancel_timer(self, what: str, when: str, level: Optional[int]) -> str:
         now = datetime.datetime.now()
