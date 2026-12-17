@@ -50,7 +50,7 @@ LONG_STREAM = 60 * SAMPLE_RATE
 
 class STT(TranscriptEventListener):
     def __init__(self,
-                 on_turn: Callable[[str, float, float], None],
+                 on_turn: Callable[[str, float], None],
                  on_speech: Callable[[], None],
                  language: str = LANGUAGE,
                  model: str = MODEL,
@@ -330,14 +330,15 @@ class STT(TranscriptEventListener):
             self.on_turn(text, speech_end)
 
     def close(self) -> None:
-        with self._lock:
-            if self._timer:
-                self._timer.cancel()
         if self.mic:
             self.mic.close()
         self._closed.set()
         self._heard.put((np.zeros(0, dtype=np.float32), False, False))
         if self.worker.is_alive():
             self.worker.join()
+        # The worker can still start one until it ends
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
         self.stream.close()
         self.transcriber.close()
