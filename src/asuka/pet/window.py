@@ -14,11 +14,10 @@ from asuka.pet import motion, painter
 
 # From winuser.h
 GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x8
 WS_EX_TOOLWINDOW = 0x80
 WS_EX_APPWINDOW = 0x40000
 WS_EX_NOACTIVATE = 0x08000000
-# A fullscreen app, a fullscreen game and a presentation, from shellapi.h
-FULLSCREEN = {2, 3, 4}
 # Frames a second, each one costs the graphics driver some work
 FLYING_FPS, BUSY_FPS, CALM_FPS, ASLEEP_FPS = 60, 30, 20, 10
 # Pixels the cursor can slip before a click turns into dragging
@@ -31,7 +30,6 @@ STROKE = 90.0
 HOP_ROOM = 100.0
 
 user32 = ctypes.WinDLL('user32')
-shell32 = ctypes.WinDLL('shell32')
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
@@ -49,7 +47,6 @@ class PetWindow:
         # Where on the window she got grabbed and where the cursor was then
         self._grabbed: Optional[Tuple[float, float, int, int]] = None
         self._through = False
-        self._hidden = False
         self._checked_at = 0.0
         self._placed: Optional[Tuple[int, int]] = None
         self._cursor = (0, 0)
@@ -194,14 +191,12 @@ class PetWindow:
         if glfw.get_monitors() and not self.body.held and not self.body.height:
             self._stand()
         self._look_at_window()
-        state = ctypes.c_int()
-        shell32.SHQueryUserNotificationState(ctypes.byref(state))
-        # Asking that makes Windows take her for frozen, any message clears it
-        glfw.post_empty_event()
-        hidden = state.value in FULLSCREEN
-        if hidden != self._hidden:
-            self._hidden = hidden
-            (glfw.hide_window if hidden else glfw.show_window)(self.window)
+        self._stay_on_top()
+
+    # Fullscreen games are on top too, and the last one to get there covers the rest
+    def _stay_on_top(self) -> None:
+        if user32.GetWindowLongPtrW(user32.GetForegroundWindow(), GWL_EXSTYLE) & WS_EX_TOPMOST:
+            glfw.set_window_attrib(self.window, glfw.FLOATING, True)
 
     # Only where it is, not what it is
     def _look_at_window(self) -> None:
@@ -215,9 +210,6 @@ class PetWindow:
             self.body.mind.noticed()
 
     def _wait(self, last: float) -> None:
-        if self._hidden:
-            glfw.wait_events_timeout(1)
-            return
         glfw.poll_events()
         # GLFW's own wait is only good to 16ms, that made her stutter
         time.sleep(max(0.0, last + 1 / self._fps() - time.perf_counter()))
@@ -255,11 +247,10 @@ class PetWindow:
             seconds, last = min(now - last, 0.1), now
             self._check_screen()
             self.body.update(*self._message)
-            if not self._hidden:
-                self._follow_cursor(seconds)
-                self._let_clicks_through()
-                self.body.advance(seconds)
-                self._draw()
+            self._follow_cursor(seconds)
+            self._let_clicks_through()
+            self.body.advance(seconds)
+            self._draw()
         glfw.terminate()
 
 
