@@ -252,6 +252,9 @@ class STT(TranscriptEventListener):
                     self.stream.add_audio(audio, SAMPLE_RATE)
                     if any(paused for _, _, paused in pieces):
                         self._end_line_early()
+                    # With music on nobody may take a turn for hours, a second of quiet never cuts a word
+                    elif self._fed > LONG_STREAM and not self._lines and self._quiet * voice_detector.CHUNK > SAMPLE_RATE:
+                        self._restart_stream()
                 except MoonshineError as e:
                     logger.error(f'Failed to transcribe: {e}')
 
