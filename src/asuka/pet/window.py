@@ -104,8 +104,8 @@ class PetWindow:
         try:
             with open(self.place_file, encoding='utf-8') as file:
                 place = json.load(file)
-            # Older versions only saved x
-            return place['x'], place.get('y', 0)
+            # Older versions only saved her left side
+            return (place['x'], place['y']) if 'y' in place else (place['x'] + self.size / 2, 0)
         # Cut off when the computer went down in the middle of saving it
         except (FileNotFoundError, ValueError, KeyError, TypeError):
             # The right corner of the main screen
