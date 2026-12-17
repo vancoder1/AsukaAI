@@ -150,6 +150,7 @@ SURE = {'look_up': re.compile(rf'\b({LOOK_UP})\b', re.I),
         'forecast': re.compile(rf'\b({FORECAST})\b', re.I),
         'save_routine': re.compile(r'\b(i say|routine|mode|means?|call it)\b', re.I),
         'lock': re.compile(r'\block\b.*\b(computer|pc|laptop|screen|it|everything)\b|^\W*lock\W*$', re.I),
+        'cancel_timer': re.compile(r'\b(cancel|timers?|remind\w*|alarms?|wake me)\b', re.I),
         'sleep': re.compile(r'\b(computer|pc|laptop|sleep mode|hibernate)\b', re.I),
         'pause': re.compile(r'\bpause\b|\b(stop|turn off|shut off|kill)\b.*\b(music|song|video|track|this|that|'
                            r'playing|spotify|youtube|sound|it off)\b', re.I)}
@@ -160,6 +161,9 @@ YES_THANKS = re.compile(r'^(\W*(?:yes|yeah|yep|yup|sure|ok|okay)\b.*)\b(?:thanks
 FOLLOW_UP_WORDS = 8
 # Playing with her, not the music, when they name no song
 TOGETHER = re.compile(r'\b(we|us|let.?s)\b.*\bplay\b|\bgames?\b', re.I)
+# Which timers they mean, what's left without these is its name
+KIND = re.compile(r'\b(all|both|every|everything|timers?|reminders?|alarms?)\b', re.I)
+SEVERAL = re.compile(r'\b(all|both|every|everything|timers|reminders|alarms)\b', re.I)
 EVERYTHING = re.compile(r'\bminimize (everything|all)\b', re.I)
 # Names too vague to open or close anything by
 VAGUE = {'', 'me', 'it', 'this', 'that', 'game', 'the game', 'app', 'the app', 'something', 'window', 'this window',
@@ -211,8 +215,8 @@ ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
 
 def _words_to_digits(text: str) -> str:
     def number(found: re.Match) -> str:
-        return str(sum(NUMBERS[word] for word in found.group(0).split()))
-    text = re.sub(rf"\b({'|'.join(NUMBERS)})( ({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
+        return str(sum(NUMBERS[word] for word in re.split('[ -]', found.group(0))))
+    text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
     text = re.sub(r'\b(a )?quarter of an hour\b', '15 minutes', text)
@@ -338,10 +342,16 @@ def _meant(command: Dict[str, Any], text: str) -> bool:
     return action != 'play' or bool(command['what'].strip()) or not TOGETHER.search(text)
 
 
+def _timer_name(what: str) -> str:
+    return re.sub(r'\b(the|my|of|them|one|for)\b', '', KIND.sub('', what.lower())).strip()
+
+
 # 'Turn the brightness up to 80' comes back as brightness_up with level 80
 def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     if command['action'] == 'minimize' and EVERYTHING.search(f"minimize {command['what'] or text}"):
         return {**command, 'action': 'show_desktop'}
+    if command['action'] == 'cancel_timer' and not _timer_name(command['what']):
+        return {**command, 'what': ' '.join(KIND.findall(text))}
     name = re.sub('_(up|down)$', '', command['action'])
     if name == command['action'] or not re.search(rf"\bto {command['level']}\b", _words_to_digits(text.lower())):
         return command
@@ -755,22 +765,33 @@ class Actions:
     def _reminder(self, what: str, when: str, level: Optional[int]) -> str:
         return self._set_timer(what, when, True)
 
+    # By its name, how long it is or when it goes off
+    def _timers_called(self, what: str, when: str, now: datetime.datetime) -> List[Timer]:
+        timers = list(self.timers)
+        # An alarm can be either
+        if ('timer' in what) != ('reminder' in what):
+            timers = [timer for timer in timers if timer.reminder == ('reminder' in what)]
+        name, said = _timer_name(what), f'{_timer_name(what)} {when}'
+        seconds, due = _length(_words_to_digits(said.lower())), due_time(said, now)
+        if not name and not due:
+            return timers
+        return [timer for timer in timers if timer.what and best_match(name, [timer.what])
+                or seconds == round(timer.length) or due == timer.due]
+
     def _cancel_timer(self, what: str, when: str, level: Optional[int]) -> str:
+        now = datetime.datetime.now()
         with self._timers_lock:
-            name = re.sub(r'\b(the|my|timer|reminder|alarm)\b', '', what.lower()).strip()
-            if name:
-                cancelled = [timer for timer in self.timers if timer.what and best_match(name, [timer.what])]
-            else:
-                cancelled = list(self.timers)
+            cancelled = self._timers_called(what.lower(), when, now)
+            texts = [timer.left_text(now) for timer in cancelled]
+            if len(cancelled) > 1 and not SEVERAL.search(what):
+                return f"They asked you to cancel one, but it could be {' or '.join(texts)}, ask them which"
             for timer in cancelled:
                 timer.thread.cancel()
                 self.timers.remove(timer)
             self._save()
-        if not cancelled and name:
-            return f'They asked you to cancel the {name} timer, but there is none'
         if not cancelled:
-            return 'They asked you to cancel a timer, but none was set'
-        return f"You cancelled {len(cancelled)} timer{'s' if len(cancelled) > 1 else ''} and reminders for them"
+            return f"They asked you to cancel {what or 'a timer'}, but there is none like that"
+        return f"You cancelled {' and '.join(texts)} for them"
 
     def _timers(self, what: str, when: str, level: Optional[int]) -> str:
         now = datetime.datetime.now()
