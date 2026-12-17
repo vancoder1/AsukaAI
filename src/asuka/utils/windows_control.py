@@ -94,9 +94,9 @@ def _powershell(script: str) -> Optional[str]:
 
 def apps() -> Dict[str, str]:
     global _apps, _apps_read_at
-    _apps_read_at = time.time()
     found = _powershell(APPS_SCRIPT)
     if found:
+        _apps_read_at = time.time()
         _apps = {app['Name']: app['AppID'] for app in json.loads(found)}
     return _apps
 
