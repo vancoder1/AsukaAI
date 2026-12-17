@@ -377,7 +377,7 @@ While she's online, this is all she connects to:
 
 - **Open-Meteo**: [open-meteo.com](https://open-meteo.com) for the weather, every half hour, and the forecast when you ask. It gets your location rounded to about 10 km, the name of your city once when you set it, and any other city you ask about.
 - **ipwho.is**: [ipwho.is](https://ipwho.is) to guess your city from your internet address, on every start. Set your city and she never asks it.
-- **Wikipedia and Google News**: To look something up when you ask her to. They get only the question, put together from what you just said.
+- **Wikipedia and Google News**: To look something up when you ask her to. They get only the question, put together from what you two just said.
 - **YouTube**: To find a video when you ask her to play something. Websites and searches open in your own browser, a name that's neither an app nor an address goes through DuckDuckGo there.
 - **Hugging Face, GitHub, Moonshine and Ollama**: To download models, once.
 
