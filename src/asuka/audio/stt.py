@@ -6,14 +6,13 @@ from typing import Any, Callable, List, Optional, Tuple, Union
 
 import numpy as np
 import sounddevice as sd
-from moonshine_voice import MoonshineError, TranscriptEventListener, get_model_for_language, string_to_model_arch
+from moonshine_voice import MoonshineError, TranscriptEventListener
 from moonshine_voice.transcriber import LineCompleted, LineStarted, LineTextChanged, Transcriber
 
 from asuka import console
-from asuka.audio import devices, echo_canceller, turn_detector, voice_detector
+from asuka.audio import devices, echo_canceller, moonshine, turn_detector, voice_detector
 from asuka.utils import config
 from asuka.utils import logging_config as lc
-from asuka.utils import offline
 
 logger = lc.configure_logger(__name__)
 
@@ -111,7 +110,7 @@ class STT(TranscriptEventListener):
 
     def _initialize_transcriber(self) -> Transcriber:
         with console.step(f'Loading STT model {self.model}', f'Speech recognition, {self.model}'):
-            model_path, model_arch = self._download_model()
+            model_path, model_arch = moonshine.download(self.language, self.model)
             try:
                 options = {'vad_threshold': min(LINE_THRESHOLD, self.vad_threshold), 'vad_window_duration': self.vad_window,
                            'keyterm_boost': KEYTERM_BOOST}
@@ -125,20 +124,6 @@ class STT(TranscriptEventListener):
                 logger.error(f'Failed to set stt.keyterms: {e}')
                 raise console.Failure('Failed to set stt.keyterms', 'Put each word in its own quotes, without commas')
             return transcriber
-
-    def _download_model(self) -> Tuple[str, Any]:
-        try:
-            with console.bar(f'STT model {self.model}', sized=False) as update:
-                return get_model_for_language(self.language, string_to_model_arch(self.model),
-                                              on_progress=lambda done, _: update(done, 1))
-        except OSError as e:
-            logger.error(f'Failed to download STT model {self.model}: {e}')
-            raise console.Failure(f'Failed to download STT model {self.model}', offline.hint())
-        # ValueError is a model name it doesn't know
-        except (MoonshineError, ValueError) as e:
-            logger.error(f'Failed to load STT model {self.model}: {e}')
-            raise console.Failure(f'Failed to load STT model {self.model}',
-                                  'stt.model has to be medium-streaming, small-streaming or tiny-streaming')
 
     def _initialize_stream(self) -> Any:
         stream = self.transcriber.create_stream()
