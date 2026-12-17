@@ -2,6 +2,7 @@ import codecs
 import json
 import os
 import re
+import sys
 import tomllib
 from typing import Any, Dict, List
 
@@ -28,7 +29,8 @@ def _read(name: str) -> Dict[str, Any]:
         return tomllib.loads(_text(name))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         logger.error(f'Failed to read config/{name}: {e}')
-        raise
+        # On the defaults she'd go online and open another chat
+        sys.exit(1)
 
 
 def _merge(settings: Dict[str, Any], changes: Dict[str, Any], prefix: str = '') -> None:
@@ -46,7 +48,7 @@ def _merge(settings: Dict[str, Any], changes: Dict[str, Any], prefix: str = '') 
 
 def _load() -> Dict[str, Any]:
     settings = _read('default.toml')
-    if os.path.exists(os.path.join(CONFIG_DIR, 'config.toml')):
+    if os.path.exists(USER_CONFIG):
         _merge(settings, _read('config.toml'))
     return settings
 
