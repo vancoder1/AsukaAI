@@ -77,7 +77,8 @@ def preload(model_name: str) -> None:
         return
     try:
         # No prompt only loads the model, another num_ctx would load it again
-        ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
+        ollama_service.connect().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE,
+                                          options={'num_ctx': CONTEXT_LENGTH})
     # Only a head start, connect() finds out what's wrong and says so
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
         logger.info(f"Couldn't load {model_name} early: {e}")
@@ -111,7 +112,7 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
 def _find_model(client: ollama.Client, model_name: str) -> None:
     try:
         # A stuck Ollama can't hold up the start
-        ollama.Client(timeout=5).show(model_name)
+        ollama_service.connect(timeout=5).show(model_name)
     except ollama.ResponseError as re:
         if re.status_code != 404:
             logger.error(f'Failed to find model {model_name}: {re.error}')
@@ -130,7 +131,7 @@ def connect(model_name: str) -> ollama.Client:
         logger.error(f'Failed to use {model_name}, it runs online and she is kept offline')
         raise console.Failure(f'Failed to use {model_name}, it runs online',
                               'She is kept offline. Pick a model without cloud in its name, or turn off network.offline')
-    client = ollama.Client()
+    client = ollama_service.connect()
     try:
         _find_model(client, model_name)
         return client
@@ -176,8 +177,8 @@ class AIModel:
         self.history_path = os.path.join(history_dir, f'{session_id}.json')
         self.client = self._initialize_client()
         self.can_see = self._initialize_sight()
-        self.upkeep_client = ollama.Client()
-        self.ping_client = ollama.Client()
+        self.upkeep_client = ollama_service.connect()
+        self.ping_client = ollama_service.connect()
         self.history = memory.load(self.history_path)
         logger.info(f"Loaded {len(self.history['messages'])} messages of chat history")
         self._carried = ''
@@ -304,7 +305,7 @@ class AIModel:
             self._stop_upkeep.clear()
             # A closed client can't send anything, so every run gets a new one
             self.upkeep_client.close()
-            self.upkeep_client = ollama.Client()
+            self.upkeep_client = ollama_service.connect()
             self._upkeep_thread = threading.Thread(target=self._upkeep, daemon=True)
             self._upkeep_thread.start()
 
@@ -541,6 +542,6 @@ class AIModel:
         self._wait_for(self.pinger)
         try:
             # A stuck Ollama can't hold up quitting
-            ollama.Client(timeout=5).generate(model=self.model_name, keep_alive=0)
+            ollama_service.connect(timeout=5).generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to unload {self.model_name}: {e}')
