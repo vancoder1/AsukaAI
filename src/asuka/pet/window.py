@@ -71,6 +71,9 @@ class PetWindow:
         self.x = left + width - self.width if x is None else x
         self._stand_on(monitor)
         window = glfw.create_window(self.width, self.height, 'Asuka', None, None)
+        if not window:
+            raise RuntimeError('Failed to open her window, it needs OpenGL 3.3')
+        self._drawn_size = self.width, self.height
         self._hide_from_taskbar(glfw.get_win32_window(window))
         glfw.make_context_current(window)
         glfw.swap_interval(0)
