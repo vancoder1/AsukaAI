@@ -23,6 +23,8 @@ SPEAKERS = config.get('tts.speakers')
 UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
 # An action is shorter than this, a * open this long wasn't one
 MAX_ACTION = 200
+# Where an action can start, after ... it's usually still the same sentence
+NEW_SENTENCE = re.compile(r'(?:^|\n|\]|(?<!\.)[.!?]["\'”’)]*)\s*\Z')
 # Seconds without a call from the speaker before it counts as gone
 DEVICE_TIMEOUT = 2.0
 # How fast jane reads, to guess the length of a sentence that isn't fully made yet
@@ -38,6 +40,7 @@ SPEAKERS_HINT = ('Check that your speakers or headphones are plugged in and turn
 def _speakable(pieces: Iterable[str]) -> Iterator[str]:
     # What came after a *, held back until it's clear whether it's an action like *smiles*
     held = None
+    said = ''
     previous = ' '
     for piece in pieces:
         kept = ''
@@ -49,6 +52,9 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
                 elif char != '*':
                     kept += char
             elif char == '*':
+                # Anything else is a word she stresses, like in I *know* you
+                if not (held[:1].islower() and NEW_SENTENCE.search(said + UNSPEAKABLE.sub('', kept))):
+                    kept += held
                 held = None
             # "* " is a bullet or "2 * 3", and an action never goes over a line
             elif (not held and char.isspace()) or char == '\n' or len(held) >= MAX_ACTION:
@@ -58,6 +64,7 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
                 held += char
             previous = char
         kept = UNSPEAKABLE.sub('', kept)
+        said += kept
         if kept:
             yield kept
     rest = UNSPEAKABLE.sub('', held or '')
