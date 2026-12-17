@@ -15,7 +15,7 @@ LOCATION_URL = 'https://ipwho.is/'
 FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
 PLACE_FILE = os.path.join(ROOT, 'data', 'place.json')
 # The countries that still go by Fahrenheit
-FAHRENHEIT = {'US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
+FAHRENHEIT = {'US', 'PR', 'GU', 'VI', 'AS', 'MP', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW'}
 # WMO weather codes, from the Open-Meteo docs
 WORDS = {
     0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'cloudy', 45: 'foggy', 48: 'foggy with frost',
@@ -27,7 +27,7 @@ WORDS = {
 }
 
 
-# Like Springfield, Illinois, USA, the parts after the name pick one of the cities with that name
+# For Springfield, Illinois, USA, the rest picks which Springfield
 def find_city(name: str) -> Optional[Dict[str, Any]]:
     city, *where = [part.strip().lower() for part in name.split(',')]
     response = httpx.get(GEOCODING_URL, params={'name': city, 'count': 100}, timeout=10)

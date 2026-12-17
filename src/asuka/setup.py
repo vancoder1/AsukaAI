@@ -72,7 +72,7 @@ def check_city(answer: str) -> str:
 def installed_models() -> Optional[List[str]]:
     try:
         return [model.model for model in ollama.Client().list().models]
-    except (ConnectionError, httpx.HTTPError) as e:
+    except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
         logger.info(f"Couldn't list the Ollama models: {e}")
         return None
 
@@ -122,8 +122,8 @@ def run() -> bool:
         return True
     try:
         config.save(changes)
-    # Reading it back came out different, so it gets changed by hand instead
-    except ValueError as e:
+    # Reading it back came out different, or something holds the file
+    except (ValueError, OSError) as e:
         logger.error(f'Failed to save config/config.toml: {e}')
         console.window.print('Put these in it by hand, each under its section:', markup=False)
         for key, value in changes.items():

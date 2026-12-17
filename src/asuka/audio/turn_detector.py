@@ -6,7 +6,8 @@ import onnxruntime as ort
 from asuka import ROOT
 from asuka.utils import download
 
-MODEL_URL = 'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx'
+MODEL_REVISION = 'f766f81d3cfdf7737ac64aad813d91bbfd56bf93'
+MODEL_URL = f'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/{MODEL_REVISION}/smart-turn-v3.2-cpu.onnx'
 MODEL_PATH = os.path.join(ROOT, 'models', 'smart-turn-v3.2-cpu.onnx')
 SAMPLE_RATE = 16000
 WINDOW = 8 * SAMPLE_RATE
@@ -59,7 +60,7 @@ class SmartTurn:
         options = ort.SessionOptions()
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.inter_op_num_threads = 1
-        # Every core is a bit faster on an idle PC, but 3x slower than 4 threads once a game or her own STT is busy
+        # All cores are quicker on an idle PC, but 3x slower than 4 next to a game
         options.intra_op_num_threads = 4
         return ort.InferenceSession(self.model_path, sess_options=options, providers=['CPUExecutionProvider'])
 

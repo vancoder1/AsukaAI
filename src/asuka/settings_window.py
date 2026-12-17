@@ -25,7 +25,7 @@ ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 PORTRAIT = os.path.join(ROOT, 'assets', 'portrait.png')
 SYSTEM_DEFAULT = 'System default'
 CITIES = {'Guess it from my internet address': '', 'No weather': 'none'}
-# Tried with her and small enough for most computers, the rest of the library can be typed in
+# Small enough for most computers, any other can be typed in
 MODELS = ['MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K', 'gemma4:e4b', 'llama3.2', 'llama3.2:1b']
 STT_MODELS = {'Most accurate': 'medium-streaming', 'Quicker': 'small-streaming',
               'Quickest, for slow computers': 'tiny-streaming'}
@@ -248,7 +248,8 @@ class SettingsWindow:
         def run() -> None:
             try:
                 future.set_result(work())
-            except (ValueError, OSError) as e:
+            # Raised again where the result is read
+            except Exception as e:
                 future.set_exception(e)
 
         # Tk only works from its own thread, so it looks for the result instead of being told
@@ -305,6 +306,9 @@ class SettingsWindow:
             stored.result()
         except ValueError as e:
             self._say(str(e), PROBLEM)
+        except Exception as e:
+            logger.error(f'Failed to save the settings: {e!r}')
+            self._say("Couldn't save it, the newest file in logs says why", PROBLEM)
         else:
             self.root.destroy()
 
@@ -368,7 +372,10 @@ def _store(changes: Dict[str, Any], startup: Optional[bool]) -> None:
         _check_hotkey(changes['stt.mute_hotkey'])
     if 'senses.city' in changes:
         from asuka import setup
-        changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
+        try:
+            changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
+        except ValueError as e:
+            raise ValueError(f'{e}. Nothing is saved yet')
     if startup is not None:
         _set_startup(startup)
     try:

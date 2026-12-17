@@ -12,12 +12,13 @@ if sys.platform == 'win32':
 else:
     import fcntl
 
+from asuka import console
 from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-# Takes the prompt, the JSON schema the answer has to follow or None, and the most tokens to write
+# Prompt, JSON schema for the answer or None, most tokens to write
 Chat = Callable[[str, Optional[Dict[str, Any]], int], str]
 
 # A confused model can't rewrite the whole list in one go
@@ -60,19 +61,6 @@ FACTS_SCHEMA = {
     },
     'required': ['user_said', 'facts', 'no_longer_true'],
 }
-# The summary from before facts mixes what the user said with her jokes, often in one sentence
-NOTES_PROMPT = ("You keep a list of facts about the user, so you remember them later. Before, you kept notes about the user "
-                "instead, and now they get turned into facts.\n\nKnown facts:\n{facts}\n\nThe notes:\n{notes}\n\n"
-                "Write down every fact about the user and their life from the notes: their name, people, pets, work, plans "
-                "with their dates, likes and dislikes, things that happened to them. Write each fact as one short sentence "
-                "starting with 'The user'. The notes also tell what you said back, calling you Asuka or the AI. You joke and "
-                "make things up, so leave out everything you said, even when it's in the same sentence as a fact about the "
-                "user. Don't repeat known facts.")
-NOTES_SCHEMA = {
-    'type': 'object',
-    'properties': {'facts': {'type': 'array', 'items': {'type': 'string'}}},
-    'required': ['facts'],
-}
 DIARY_PROMPT = ("You keep a diary of your conversations with the user, so you remember them later.\n\n"
                 "What you know about the user:\n{facts}\n\n"
                 "What you wrote about this day before: {earlier}\n\n"
@@ -107,38 +95,28 @@ def tokens(text: str) -> int:
 
 
 def _empty() -> Dict[str, Any]:
-    return {'facts': [], 'diary': [], 'messages': [], 'old_summary': ''}
+    return {'facts': [], 'diary': [], 'messages': []}
 
 
 def load(path: str) -> Dict[str, Any]:
     if not os.path.exists(path):
         return _empty()
     try:
-        with open(path, encoding='utf-8') as file:
+        # PowerShell 5.1 puts a BOM in front
+        with open(path, encoding='utf-8-sig') as file:
             history = json.load(file)
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         logger.error(f'Failed to read chat history {path}: {e}')
-        raise RuntimeError(f'Failed to read chat history {path}')
-    if isinstance(history, dict) and 'facts' in history:
+        raise console.Failure(f'Failed to read chat history {path}', 'Fix it by hand, or rename it to start over')
+    if isinstance(history, dict):
         # A hand edited file can be missing a part, that part starts out empty
         return {**_empty(), **history}
-    # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
-    # a .bak with the only full copy of the history from before that, so it never gets written over
-    backup, number = f'{path}.bak', 1
-    while os.path.exists(backup):
-        number += 1
-        backup = f'{path}.bak{number}'
-    shutil.copyfile(path, backup)
-    converted = _empty()
-    if isinstance(history, list):
-        roles = {'human': 'user', 'ai': 'assistant'}
-        converted['messages'] = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
-                                 for message in history if message['type'] in roles]
-    else:
-        converted['messages'] = [{**message, 'time': None} for message in history['messages']]
-        if history['summary']:
-            converted['diary'] = [{'start': None, 'end': datetime.date.today().isoformat(), 'text': history['summary']}]
-            converted['old_summary'] = history['summary']
+    # A LangChain history from before version 2, the .bak keeps the original
+    shutil.copyfile(path, f'{path}.bak')
+    roles = {'human': 'user', 'ai': 'assistant'}
+    messages = [{'role': roles[message['type']], 'content': message['data']['content'], 'time': None}
+                for message in history if message['type'] in roles]
+    converted = {**_empty(), 'messages': messages}
     # Saved right away, otherwise every start until her first reply makes another .bak
     save(path, converted)
     return converted
@@ -149,6 +127,9 @@ def save(path: str, history: Dict[str, Any]) -> None:
     temp_path = f'{path}.tmp'
     with open(temp_path, 'w', encoding='utf-8') as file:
         json.dump(history, file, indent=4, ensure_ascii=False)
+        # Without it a power cut can leave an empty file behind
+        file.flush()
+        os.fsync(file.fileno())
     os.replace(temp_path, path)
 
 
@@ -271,14 +252,6 @@ def _day(message: Dict[str, Any]) -> Optional[str]:
     return message['time'][:10] if message['time'] else None
 
 
-def summary_piece(summary: str, limit: int) -> Tuple[List[str], str]:
-    sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
-    piece = [sentences.pop(0)]
-    while sentences and tokens(' '.join(piece + sentences[:1])) <= limit:
-        piece.append(sentences.pop(0))
-    return piece, ' '.join(sentences)
-
-
 def by_day(messages: List[Dict[str, Any]]) -> List[Tuple[Optional[str], List[Dict[str, Any]]]]:
     days = list(dict.fromkeys(_day(message) for message in messages))
     return [(day, [message for message in messages if _day(message) == day]) for day in days]
@@ -347,9 +320,9 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
 
 
 def _user_said(quote: str, text: str) -> bool:
-    said = set(re.findall(r"[a-z']+", ' '.join(line for line in text.splitlines() if line.startswith('User: ')).lower()))
+    said = set(re.findall(r"[\w']+", ' '.join(line for line in text.splitlines() if line.startswith('User: ')).lower()))
     # Short words like 'I' and 'the' are in almost any line, so only the longer ones count
-    words = [word for word in re.findall(r"[a-z']+", quote.lower()) if len(word) > 3]
+    words = [word for word in re.findall(r"[\w']+", quote.lower()) if len(word) > 3]
     return bool(words) and sum(word in said for word in words) * 2 >= len(words)
 
 
@@ -362,13 +335,6 @@ def update_facts(chat: Chat, facts: List[Dict[str, str]], text: str, day: str) -
     changes = json.loads(chat(FACTS_PROMPT.format(facts=known, conversation=text), FACTS_SCHEMA, 1024))
     # A fact only goes when the user really said so, a made up quote doesn't count
     changes['no_longer_true'] = [item for item in changes['no_longer_true'] if _user_said(item['user_words'], text)]
-    return apply_fact_changes(facts, changes, day)
-
-
-def facts_from_notes(chat: Chat, facts: List[Dict[str, str]], notes: str, day: str) -> List[Dict[str, str]]:
-    known = _numbered(facts) or 'None yet.'
-    answer = json.loads(chat(NOTES_PROMPT.format(facts=known, notes=notes), NOTES_SCHEMA, 1024))
-    changes = {'facts': [{'fact': text, 'replaces': None} for text in answer['facts']], 'no_longer_true': []}
     return apply_fact_changes(facts, changes, day)
 
 
@@ -418,7 +384,7 @@ def _date(month: str, day: str, year: str) -> Optional[datetime.date]:
 def _plan_date(fact: Dict[str, str]) -> Optional[datetime.date]:
     found = [_date(*parts) for parts in re.findall(r'([A-Z][a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text'])]
     dates = [date for date in found if date]
-    # A leftover 'tomorrow' or 'tonight' counts from the day the fact was heard, 'today' is usually done
+    # A leftover 'tomorrow' or 'tonight' counts from when it was heard
     heard = datetime.date.fromisoformat(fact['date'])
     if re.search(r'\btomorrow\b', fact['text'], re.I):
         dates.append(heard + datetime.timedelta(days=1))
@@ -470,10 +436,10 @@ def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
 def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
     if tokens(_facts_text(facts)) <= limit:
         return facts
-    # The oldest facts are often the ones that matter most, like the user's name, so it picks what goes
+    # The oldest facts, like their name, often matter most, so she picks
     facts = _drop_least(chat, facts, limit)
     today = datetime.date.today()
-    # Still too long, so plans that are over go first, then the facts heard about longest ago
+    # Still too long, so plans that are over go first, then what came up longest ago
     while facts and tokens(_facts_text(facts)) > limit:
         # Only pinned facts left, so one of those has to go
         candidates = [fact for fact in facts if not PINNED.search(fact['text'])] or facts
@@ -491,7 +457,7 @@ def _level(entry: Dict[str, Any]) -> int:
 
 
 def _group_of(entry: Dict[str, Any]) -> Any:
-    # Days go together by week, weeks by month, months by year, anything longer all together
+    # Days go by week, weeks by month, months by year, anything longer together
     level = _level(entry)
     if level == 3:
         return level
@@ -524,7 +490,7 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
                          'keeping the first sentences')
             text = ' '.join(re.split(r'(?<=[.!?])\s+', entry['text'].strip())[0] for entry in group)
         diary[start:end] = [{'start': group[0]['start'], 'end': group[-1]['end'], 'text': text}]
-        # One entry left can only get shorter once, a limit smaller than that would loop forever
+        # One entry can only get shorter once, a smaller limit would loop forever
         if end - start == 1:
             break
     return diary
@@ -533,10 +499,9 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
 def system_prompt(persona: str, history: Dict[str, Any], today: datetime.date, surroundings: str = '') -> str:
     prompt = f'{persona}\n\nToday is {day_name(today.isoformat())}.{surroundings}'
     if history['facts']:
-        prompt += '\n\nWhat you know about the user:\n' + '\n'.join(fact['text'] for fact in history['facts'])
+        prompt += '\n\nWhat you know about the user:\n' + _facts_text(history['facts'])
     if history['diary']:
-        prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + '\n'.join(
-            f"{entry_dates(entry)}: {entry['text']}" for entry in history['diary'])
+        prompt += '\n\nWhat happened in your earlier conversations with the user:\n' + _diary_text(history['diary'])
     plans = follow_ups(history, today)
     if plans:
         prompt += "\n\nThese plans of the user happened since you last talked, ask how they went if you haven't yet:\n"

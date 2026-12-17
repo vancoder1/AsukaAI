@@ -127,7 +127,7 @@ def app_name(window: int, title: str) -> Optional[Tuple[str, bool]]:
     user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
     try:
         exe = psutil.Process(pid.value).exe()
-    # Apps run as admin don't let others look inside
+    # The window closed while she looked
     except psutil.Error:
         return None
     game = _steam_game(exe)
@@ -182,11 +182,13 @@ def idle_seconds() -> Optional[float]:
 
 async def _media() -> Optional[Tuple[str, str]]:
     manager = await MediaManager.request_async()
-    session = manager.get_current_session()
-    if not session or session.get_playback_info().playback_status != PlaybackStatus.PLAYING:
-        return None
-    properties = await session.try_get_media_properties_async()
-    return properties.title, properties.artist
+    # The current one can be a paused Spotify while YouTube plays
+    for session in manager.get_sessions():
+        if session.get_playback_info().playback_status == PlaybackStatus.PLAYING:
+            properties = await session.try_get_media_properties_async()
+            if properties and properties.title:
+                return properties.title, properties.artist
+    return None
 
 
 def now_playing() -> Optional[Tuple[str, str]]:

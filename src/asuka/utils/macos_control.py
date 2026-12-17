@@ -1,13 +1,10 @@
 import glob
 import os
-import subprocess
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from asuka import actions
-from asuka.utils import logging_config as lc
 from asuka.utils import macos_desktop as desktop
-
-logger = lc.configure_logger(__name__)
+from asuka.utils import shell
 
 APP_FOLDERS = ['/Applications', '/System/Applications', '/System/Applications/Utilities', '~/Applications']
 # Spotify first, then Apple Music, the same order she notices them in
@@ -17,16 +14,8 @@ COMMANDS = {'pause': 'pause', 'play': 'play', 'next': 'next track', 'previous': 
 _apps: Dict[str, str] = {}
 
 
-def _ran(command: List[str]) -> bool:
-    try:
-        return subprocess.run(command, capture_output=True, timeout=5).returncode == 0
-    except (OSError, subprocess.SubprocessError) as e:
-        logger.error(f'Failed to run {command[0]}: {e}')
-        return False
-
-
 def _script(text: str) -> str:
-    return desktop._run(['osascript', '-e', text]).strip()
+    return shell.read(['osascript', '-e', text]).strip()
 
 
 def apps() -> Dict[str, str]:
@@ -43,7 +32,7 @@ def media(action: str) -> bool:
         # In run script, so a player that isn't installed doesn't break it
         state = _script(f'run script "tell application \\"{player}\\" to return player state as text"')
         if action == 'play' or state == 'playing':
-            return _ran(['osascript', '-e', f'tell application "{player}" to {COMMANDS[action]}'])
+            return shell.run(['osascript', '-e', f'tell application "{player}" to {COMMANDS[action]}'])
     return False
 
 
@@ -53,25 +42,25 @@ def set_volume(level: Optional[int], step: int) -> Optional[int]:
         if not now.isdigit():
             return None
         level = max(0, min(100, int(now) + step))
-    return level if _ran(['osascript', '-e', f'set volume output volume {level} without output muted']) else None
+    return level if shell.run(['osascript', '-e', f'set volume output volume {level} without output muted']) else None
 
 
 def set_mute(muted: bool) -> bool:
-    return _ran(['osascript', '-e', f'set volume output muted {"true" if muted else "false"}'])
+    return shell.run(['osascript', '-e', f'set volume output muted {"true" if muted else "false"}'])
 
 
-# macOS has no command for it without extra tools
+# macOS has no command for it without extra tools, an old routine can still ask
 def set_brightness(level: Optional[int], step: int) -> Optional[int]:
     return None
 
 
 def open_path(path: str) -> bool:
-    return _ran(['open', path])
+    return shell.run(['open', path])
 
 
 def open_app(name: str) -> Optional[str]:
     found = actions.best_match(name, list(_apps)) or actions.best_match(name, list(apps()))
-    if not found or not _ran(['open', _apps[found]]):
+    if not found or not shell.run(['open', _apps[found]]):
         return None
     return found
 
@@ -81,21 +70,23 @@ def close_app(name: Optional[str]) -> Optional[str]:
         front = desktop.front_app()
         name = front[0] if front else None
     running = _script('tell application "System Events" to get name of every process whose background only is false')
-    found = actions.best_match(name, running.split(', ')) if name else None
-    if not found or not _ran(['osascript', '-e', f'tell application "{found}" to quit']):
+    # Not the terminal she runs in
+    others = [app for app in running.split(', ') if app != desktop.OWN_APP]
+    found = actions.best_match(name, others) if name else None
+    if not found or not shell.run(['osascript', '-e', f'tell application "{found}" to quit']):
         return None
     return found
 
 
 # Locks too when the password is asked right after the screen goes off, the default
 def lock() -> None:
-    _ran(['pmset', 'displaysleepnow'])
+    shell.run(['pmset', 'displaysleepnow'])
 
 
 def sleep() -> None:
-    _ran(['pmset', 'sleepnow'])
+    shell.run(['pmset', 'sleepnow'])
 
 
 def show_desktop() -> bool:
     # F11 is Show Desktop in a default macOS
-    return _ran(['osascript', '-e', 'tell application "System Events" to key code 103'])
+    return shell.run(['osascript', '-e', 'tell application "System Events" to key code 103'])

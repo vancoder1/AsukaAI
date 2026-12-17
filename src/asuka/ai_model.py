@@ -38,9 +38,9 @@ QUIET_GAP = 5.0
 REPLY_ROOM = 512
 # Tokens the chat template adds around every message, measured on gemma
 MESSAGE_TOKENS = 6
-# Tokens of chat moved into her memory at a time, small enough to be done in a short pause
+# Tokens of chat moved into her memory at a time, small enough for a short pause
 CHUNK_TOKENS = 256
-# Ollama lets go of the model this long after the last request, so closing the window doesn't keep it loaded for good
+# So closing the window doesn't keep the model loaded for good
 KEEP_ALIVE = '10m'
 # Seconds between the pings that keep the model loaded while Asuka runs
 PING_GAP = 240
@@ -76,7 +76,7 @@ def preload(model_name: str) -> None:
     if offline.active and _is_cloud(model_name):
         return
     try:
-        # Without a prompt it only loads the model, another num_ctx would load it again later
+        # No prompt only loads the model, another num_ctx would load it again
         ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
     # Only a head start, connect() finds out what's wrong and says so
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
@@ -95,7 +95,7 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
                     done = sum(done for done, _ in layers.values())
                     total = sum(total for _, total in layers.values())
                     update(done, total)
-                    # In steps of 10%, so the log shows how far a stuck pull got without thousands of lines
+                    # Steps of 10% show how far a stuck pull got
                     if done * 10 // total > logged:
                         logged = done * 10 // total
                         logger.info(f'Pulling {model_name}: {logged * 10}%')
@@ -110,7 +110,8 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
 
 def _find_model(client: ollama.Client, model_name: str) -> None:
     try:
-        client.show(model_name)
+        # A stuck Ollama can't hold up the start
+        ollama.Client(timeout=5).show(model_name)
     except ollama.ResponseError as re:
         if re.status_code != 404:
             logger.error(f'Failed to find model {model_name}: {re.error}')
@@ -191,7 +192,7 @@ class AIModel:
         self._timer: Optional[threading.Timer] = None
         self._upkeep_thread: Optional[threading.Thread] = None
         self._closed = threading.Event()
-        # What a reply that waits for the memory work is going to say, None when nothing waits
+        # What a waiting reply is going to say, None when nothing waits
         self._waiting: Optional[str] = None
         if self._over_hard_limit():
             # Ollama refuses a prompt that doesn't fit, so this can't wait for a quiet moment
@@ -227,13 +228,16 @@ class AIModel:
         return messages + [{'role': 'user', 'content': note + f'{self._carried} {input_text}'.strip()}]
 
     def _chat(self, messages: List[Dict[str, Any]], stream: bool = False, client: Optional[ollama.Client] = None,
-              **options: Any) -> Any:
+              schema: Optional[Dict[str, Any]] = None, **options: Any) -> Any:
+        # Another num_ctx would make Ollama load the model again
         return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
-                                            keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length, **options})
+                                            keep_alive=KEEP_ALIVE, format=schema,
+                                            options={'num_ctx': self.context_length, **options})
 
     def _over_hard_limit(self, input_text: str = '', screen_room: int = 0) -> bool:
         messages = self._messages_for(input_text)
-        size = memory.tokens(''.join(message['content'] for message in messages)) + MESSAGE_TOKENS * len(messages)
+        # In bytes, since a token is fewer letters in Arabic or Chinese
+        size = len(''.join(message['content'] for message in messages).encode()) // 4 + MESSAGE_TOKENS * len(messages)
         return size + screen_room + REPLY_ROOM > self.context_length
 
     def _recent_tokens(self) -> int:
@@ -250,7 +254,7 @@ class AIModel:
                                       'A model too big for your RAM or VRAM fails here too, try a smaller llama.model')
 
     def _cache_prompt(self, client: Optional[ollama.Client] = None) -> None:
-        # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message
+        # So the next reply only has to read the new message
         self._chat(self._messages_for('')[:-1], client=client, num_predict=1)
 
     def _initialize_pinger(self) -> threading.Thread:
@@ -261,7 +265,7 @@ class AIModel:
     def _keep_loaded(self) -> None:
         while not self._closed.wait(PING_GAP):
             try:
-                # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
+                # No prompt only loads the model, another num_ctx would load it again
                 self.ping_client.generate(model=self.model_name, keep_alive=KEEP_ALIVE,
                                           options={'num_ctx': self.context_length})
             # A closed client, from close(), comes back as RuntimeError
@@ -270,6 +274,10 @@ class AIModel:
                     logger.error(f'Failed to keep {self.model_name} loaded: {e}')
 
     def heard(self) -> None:
+        # Every short pause in their voice gets here, mostly with nothing to stop
+        with self._lock:
+            if not self._timer and not (self._upkeep_thread and self._upkeep_thread.is_alive()):
+                return
         # Her next reply needs the room, so the memory work has to finish first
         if self._over_hard_limit():
             return
@@ -306,10 +314,8 @@ class AIModel:
             thread.join(0.1)
 
     def _upkeep_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
-        parts = self.upkeep_client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
-                                        stream=True, think=False, keep_alive=KEEP_ALIVE, format=schema,
-                                        options={'num_ctx': self.context_length, 'temperature': 0,
-                                                 'num_predict': num_predict})
+        parts = self._chat([{'role': 'user', 'content': prompt}], stream=True, client=self.upkeep_client, schema=schema,
+                           temperature=0, num_predict=num_predict)
         return ''.join(part.message.content for part in parts)
 
     def _upkeep(self) -> None:
@@ -327,34 +333,27 @@ class AIModel:
         if not changed:
             return
         try:
-            # The start of the prompt changed, so it's read in now instead of when the next reply is waiting
+            # Her prompt changed, so it's read in now and not while a reply waits
             self._cache_prompt(self.upkeep_client)
         except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
             if not self._stop_upkeep.is_set():
                 logger.error(f'Failed to load the new memory into {self.model_name}: {e}')
 
+    def _write(self) -> None:
+        try:
+            memory.save(self.history_path, self.history)
+        # It's all still in memory, so the next save has it too
+        except OSError as e:
+            logger.error(f'Failed to save her memory: {e}')
+
     def _save(self, **changes: Any) -> None:
         with self._lock:
             self.history.update(changes)
-            memory.save(self.history_path, self.history)
+            self._write()
 
     def _update_memory(self) -> bool:
         today = datetime.date.today().isoformat()
         changed = False
-        while self._waiting is None and not self._stop_upkeep.is_set() and self.history['old_summary']:
-            # In one go a long summary only gives a fact or two
-            piece, rest = memory.summary_piece(self.history['old_summary'], CHUNK_TOKENS)
-            try:
-                facts = memory.facts_from_notes(self._upkeep_chat, self.history['facts'], ' '.join(piece), today)
-            except json.JSONDecodeError as e:
-                if self._stop_upkeep.is_set():
-                    raise
-                # It would fail the same way every time, the diary and the .bak still have this part
-                logger.error(f'Failed to read the facts in a piece of the old summary, skipping it: {e}')
-                facts = self.history['facts']
-            self._save(facts=facts, old_summary=rest)
-            self._fit_memory()
-            changed = True
         normal_size = min(self.max_token_limit // 2, CHUNK_TOKENS)
         size = normal_size
         while not self._stop_upkeep.is_set() and self.history['messages'] and (
@@ -367,7 +366,7 @@ class AIModel:
             chunk = messages[:memory.oldest_chunk(messages, size)]
             facts = self.history['facts']
             try:
-                # A day at a time, so dates like 'in two weeks' get counted from the day they were said
+                # A day at a time, so 'in two weeks' counts from the day it was said
                 for day, said in memory.by_day(chunk):
                     facts = memory.update_facts(self._upkeep_chat, facts, memory.transcript(said), day or today)
             except json.JSONDecodeError as e:
@@ -377,14 +376,14 @@ class AIModel:
                 if len(chunk) > 2 and size > 1:
                     size //= 2
                     continue
-                # Even one exchange didn't work, and it would fail the same way every time, so it only goes in the diary
+                # It would fail the same way every time, so it only goes in the diary
                 logger.error(f'Failed to read the facts in one exchange, it only goes in the diary: {e}')
                 facts = self.history['facts']
             diary = memory.write_diary(self._upkeep_chat, self.history['diary'], chunk, facts)
-            # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
+            # The chunk only leaves once both are done, so getting cut off loses nothing
             with self._lock:
                 self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
-                memory.save(self.history_path, self.history)
+                self._write()
             # Kept in size as it goes, a long catch up would grow every prompt after it
             self._fit_memory()
             changed = True
@@ -401,7 +400,7 @@ class AIModel:
         return True
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
+        # Stored with the message, so Ollama's cache still matches next turn
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
         asked = f'{self._carried} {input_text}'.strip()
         self._sensed, shot = self._notice(asked)
@@ -450,11 +449,7 @@ class AIModel:
         return SEEN.format(read=' '.join(read.split()))
 
     def _command_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
-        # The same num_ctx as her replies, another one would make Ollama load the model again
-        response = self.client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
-                                    think=False, keep_alive=KEEP_ALIVE, format=schema,
-                                    options={'num_ctx': self.context_length, 'temperature': 0,
-                                             'num_predict': num_predict})
+        response = self._chat([{'role': 'user', 'content': prompt}], schema=schema, temperature=0, num_predict=num_predict)
         return response.message.content
 
     def _last_exchange(self) -> Optional[Tuple[str, str]]:
@@ -523,10 +518,10 @@ class AIModel:
             asked['sensed'] = self._sensed
         with self._lock:
             self.history['messages'] += [asked, {'role': 'assistant', 'content': reply, 'time': now}]
-            memory.save(self.history_path, self.history)
+            self._write()
         if self._over_hard_limit():
             self._start_upkeep()
-        elif self.history['old_summary'] or self._recent_tokens() > self.max_token_limit:
+        elif self._recent_tokens() > self.max_token_limit:
             with self._lock:
                 if self._timer:
                     self._timer.cancel()
@@ -538,10 +533,14 @@ class AIModel:
         self._closed.set()
         self._interrupt_upkeep()
         self._wait_for(self._upkeep_thread)
-        # A ping after the unload would load the model again, and a slow one would hold up quitting
+        # The last save may have failed
+        with self._lock:
+            self._write()
+        # A late ping would load it again, and a slow one holds up quitting
         self.ping_client.close()
         self._wait_for(self.pinger)
         try:
-            self.client.generate(model=self.model_name, keep_alive=0)
+            # A stuck Ollama can't hold up quitting
+            ollama.Client(timeout=5).generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to unload {self.model_name}: {e}')

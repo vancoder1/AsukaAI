@@ -3,11 +3,12 @@ import glob
 import os
 import re
 import subprocess
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from asuka import actions
 from asuka.utils import linux_desktop as desktop
 from asuka.utils import logging_config as lc
+from asuka.utils import shell
 
 logger = lc.configure_logger(__name__)
 
@@ -15,14 +16,6 @@ APP_FOLDERS = ['/usr/share/applications', '/var/lib/flatpak/exports/share/applic
                '~/.local/share/applications', '~/.local/share/flatpak/exports/share/applications']
 # Menu name to the .desktop file's name, which gtk-launch takes
 _apps: Dict[str, str] = {}
-
-
-def _ran(command: List[str]) -> bool:
-    try:
-        return subprocess.run(command, capture_output=True, timeout=5).returncode == 0
-    except (OSError, subprocess.SubprocessError) as e:
-        logger.error(f'Failed to run {command[0]}: {e}')
-        return False
 
 
 def apps() -> Dict[str, str]:
@@ -43,41 +36,49 @@ def apps() -> Dict[str, str]:
 
 
 def media(action: str) -> bool:
-    playing = 'Playing' in desktop._run(['playerctl', '--all-players', 'status']) if desktop.PLAYERCTL else False
     if action == 'pause':
-        return playing and _ran(['playerctl', '--all-players', 'pause'])
+        return bool(desktop.playing()) and shell.run(['playerctl', '--all-players', 'pause'])
     if action == 'play':
-        return desktop.PLAYERCTL and _ran(['playerctl', 'play'])
-    return playing and _ran(['playerctl', 'next' if action == 'next' else 'previous'])
+        return desktop.PLAYERCTL and shell.run(['playerctl', 'play'])
+    player = desktop.playing()
+    return bool(player) and shell.run(['playerctl', '--player', player[0], action])
 
 
 def set_volume(level: Optional[int], step: int) -> Optional[int]:
     if level is None:
-        found = re.search(r'(\d+)%', desktop._run(['pactl', 'get-sink-volume', '@DEFAULT_SINK@']))
+        found = re.search(r'(\d+)%', shell.read(['pactl', 'get-sink-volume', '@DEFAULT_SINK@']))
         if not found:
             return None
         level = max(0, min(100, int(found.group(1)) + step))
-    if not _ran(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', f'{level}%']):
+    if not shell.run(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', f'{level}%']):
         return None
-    _ran(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
+    shell.run(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
     return level
 
 
 def set_mute(muted: bool) -> bool:
-    return _ran(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '1' if muted else '0'])
+    return shell.run(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '1' if muted else '0'])
 
 
 def set_brightness(level: Optional[int], step: int) -> Optional[int]:
     # Like intel_backlight,backlight,400,40%,1000
-    found = re.search(r',(\d+)%,', desktop._run(['brightnessctl', '-m']))
+    found = re.search(r',(\d+)%,', shell.read(['brightnessctl', '-m']))
     if not found:
         return None
     level = max(0, min(100, int(found.group(1)) + step)) if level is None else level
-    return level if _ran(['brightnessctl', 'set', f'{level}%']) else None
+    return level if shell.run(['brightnessctl', 'set', f'{level}%']) else None
 
 
 def open_path(path: str) -> bool:
-    return _ran(['xdg-open', path])
+    if not os.path.exists(path):
+        return False
+    try:
+        # It can stay open as long as the file manager does
+        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        logger.error(f'Failed to open {path}: {e}')
+        return False
+    return True
 
 
 def open_app(name: str) -> Optional[str]:
@@ -99,25 +100,26 @@ def close_app(name: Optional[str]) -> Optional[str]:
         name = front[0] if front else None
     windows = {}
     # Like 0x03a00003  0 navigator.firefox  host Title
-    for line in desktop._run(['wmctrl', '-lx']).splitlines():
+    for line in shell.read(['wmctrl', '-lx']).splitlines():
         parts = line.split(None, 4)
-        if len(parts) >= 3:
+        # Not the terminal she runs in
+        if len(parts) >= 3 and hex(int(parts[0], 16)) != desktop.OWN_WINDOW:
             windows.setdefault(parts[2].split('.')[-1], []).append(parts[0])
     found = actions.best_match(name, list(windows)) if name else None
     if not found:
         return None
     for window in windows[found]:
-        _ran(['wmctrl', '-i', '-c', window])
+        shell.run(['wmctrl', '-i', '-c', window])
     return found
 
 
 def lock() -> None:
-    _ran(['loginctl', 'lock-session'])
+    shell.run(['loginctl', 'lock-session'])
 
 
 def sleep() -> None:
-    _ran(['systemctl', 'suspend'])
+    shell.run(['systemctl', 'suspend'])
 
 
 def show_desktop() -> bool:
-    return _ran(['wmctrl', '-k', 'on'])
+    return shell.run(['wmctrl', '-k', 'on'])

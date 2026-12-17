@@ -2,6 +2,7 @@ import codecs
 import json
 import os
 import re
+import sys
 import tomllib
 from typing import Any, Dict, List
 
@@ -28,7 +29,8 @@ def _read(name: str) -> Dict[str, Any]:
         return tomllib.loads(_text(name))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         logger.error(f'Failed to read config/{name}: {e}')
-        raise
+        # On the defaults she'd go online and open another chat
+        sys.exit(1)
 
 
 def _merge(settings: Dict[str, Any], changes: Dict[str, Any], prefix: str = '') -> None:
@@ -46,7 +48,7 @@ def _merge(settings: Dict[str, Any], changes: Dict[str, Any], prefix: str = '') 
 
 def _load() -> Dict[str, Any]:
     settings = _read('default.toml')
-    if os.path.exists(os.path.join(CONFIG_DIR, 'config.toml')):
+    if os.path.exists(USER_CONFIG):
         _merge(settings, _read('config.toml'))
     return settings
 
@@ -63,7 +65,10 @@ def get(key: str) -> Any:
 
 # Only these lines change, the user's comments and other settings stay
 def save(changes: Dict[str, Any]) -> None:
-    lines = _text('config.toml').splitlines() if os.path.exists(USER_CONFIG) else []
+    lines = []
+    if os.path.exists(USER_CONFIG):
+        # splitlines also cuts at odd characters inside a value
+        lines = _text('config.toml').replace('\r\n', '\n').removesuffix('\n').split('\n')
     for key, value in changes.items():
         section, name = key.split('.')
         _put(lines, section, name, f'{name} = {json.dumps(value, ensure_ascii=False)}')
@@ -97,7 +102,8 @@ def _put(lines: List[str], section: str, name: str, line: str) -> None:
         lines.extend(([''] if lines else []) + [f'[{section}]', line])
         return
     start = headers[0] + 1
-    end = next((i for i in range(start, len(lines)) if lines[i].lstrip().startswith('[')), len(lines))
+    # Her own prompt can have a line like [happy] Yay! in it
+    end = next((i for i in range(start, len(lines)) if re.match(r'\s*\[[\w\s.-]+\]\s*(#.*)?$', lines[i])), len(lines))
     for i in range(start, end):
         if re.match(rf'\s*{name}\s*=', lines[i]):
             lines[i:_value_end(lines, i)] = [line]

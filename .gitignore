@@ -9,7 +9,7 @@ __pycache__/
 /.roo
 
 # Your own settings
-config/config.toml
+config/config.toml*
 
 # Chats, logs and downloaded models
 /data/

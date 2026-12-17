@@ -172,7 +172,7 @@ class Painter:
         program['turn'] = values['turn'], values['nod']
         program['pose'] = (math.radians(values['tilt']), math.radians(values['lean'] + values['swing']),
                            body.chest, values['squash'])
-        program['hair'] = values['hair'], 6.0 * values['energy'], body.mind.time
+        program['hair'] = values['hair'], 6.0 * values['energy'], body.mind.time * 1.3 % math.tau
         program['height'] = body.height
         program['gaze'] = values['gaze_x'] * 4.5 / ATLAS, values['gaze_y'] * 3.0 / ATLAS
         self.context.clear(0.0, 0.0, 0.0, 0.0)

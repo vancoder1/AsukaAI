@@ -13,31 +13,19 @@ from asuka import ROOT
 from asuka import console
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import windows_folders
 
 logger = lc.configure_logger(__name__)
 
 # From shlobj.h
 CSIDL_PROGRAMS = 0x02
 CSIDL_STARTUP = 0x07
-CSIDL_FLAG_CREATE = 0x8000
-
-
-# OneDrive and IT departments move these, so they don't come from the user folder
-def _folder(csidl: int) -> str:
-    path = ctypes.create_unicode_buffer(260)
-    result = ctypes.windll.shell32.SHGetFolderPathW(None, csidl | CSIDL_FLAG_CREATE, None, 0, path)
-    if result:
-        logger.error(f'Failed to find the folder {csidl:#x}: error {result & 0xffffffff:#x}')
-        raise OSError(f'Failed to find the folder {csidl:#x}')
-    return path.value
-
 
 ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
-USER_CONFIG = os.path.join(config.CONFIG_DIR, 'config.toml')
-STARTUP_LINK = os.path.join(_folder(CSIDL_STARTUP), 'Asuka.lnk')
-START_MENU_LINK = os.path.join(_folder(CSIDL_PROGRAMS), 'Asuka.lnk')
+STARTUP_LINK = os.path.join(windows_folders.find(CSIDL_STARTUP), 'Asuka.lnk')
+START_MENU_LINK = os.path.join(windows_folders.find(CSIDL_PROGRAMS), 'Asuka.lnk')
 START = os.path.join(ROOT, 'start.bat')
-# Windows Terminal only minimizes when asked to hide, the old console window really hides
+# Windows Terminal only minimizes instead of hiding, conhost really hides
 CONHOST = os.path.join(os.environ['SystemRoot'], 'System32', 'conhost.exe')
 LINK_SCRIPT = ('$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); '
                '$link.TargetPath = $env:TARGET; $link.Arguments = $env:ARGS; $link.WorkingDirectory = $env:DIR; '
@@ -128,10 +116,13 @@ class Tray:
             # Started hidden, so this is the only way to know she's done loading
             if self._state == 'starting' and self.hidden:
                 self.icon.notify('Just start talking', 'Asuka is listening')
+            # An open menu closes when it's updated, and only these two change it
+            menu_changed = self._state == 'starting' or 'mic muted' in (state, self._state)
             self._state = state
             self.icon.icon = self._images.get(state, self._images[''])
             self.icon.title = f'Asuka · {state}'
-            self.icon.update_menu()
+            if menu_changed:
+                self.icon.update_menu()
 
     def _read_state(self) -> str:
         status = console.status
@@ -161,13 +152,21 @@ class Tray:
             return
         self._settings = subprocess.Popen([sys.executable, '-m', 'asuka.settings_window'], cwd=ROOT,
                                           creationflags=subprocess.CREATE_NO_WINDOW)
+        threading.Thread(target=self._wait_for_settings, args=(self._settings,), daemon=True).start()
+
+    def _wait_for_settings(self, settings: subprocess.Popen) -> None:
+        if settings.wait():
+            logger.error('Failed to open her settings')
+            self.icon.notify('There may be a mistake in config/config.toml', "Her settings didn't open")
+        # Starting with Windows can be changed there too
+        self.icon.update_menu()
 
     def _open_config(self) -> None:
-        if not os.path.exists(USER_CONFIG):
-            with open(USER_CONFIG, 'w', encoding='utf-8') as file:
+        if not os.path.exists(config.USER_CONFIG):
+            with open(config.USER_CONFIG, 'w', encoding='utf-8') as file:
                 file.write('# Copy the settings you want to change here from default.toml, with their [section]\n'
                            '# She picks them up the next time she starts\n')
-        subprocess.Popen(['notepad', USER_CONFIG])
+        subprocess.Popen(['notepad', config.USER_CONFIG])
 
     def _toggle_startup(self) -> None:
         try:
