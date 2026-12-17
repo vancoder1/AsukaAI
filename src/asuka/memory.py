@@ -102,8 +102,8 @@ MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Her
 
 
 def tokens(text: str) -> int:
-    # Gemma gets a bit over 4 characters into a token, so this guesses a little high
-    return len(text) // 4
+    # A bit high for English, and bytes since a token is fewer letters in Arabic or Chinese
+    return len(text.encode()) // 4
 
 
 def _empty() -> Dict[str, Any]:
@@ -350,9 +350,9 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
 
 
 def _user_said(quote: str, text: str) -> bool:
-    said = set(re.findall(r"[a-z']+", ' '.join(line for line in text.splitlines() if line.startswith('User: ')).lower()))
+    said = set(re.findall(r"[\w']+", ' '.join(line for line in text.splitlines() if line.startswith('User: ')).lower()))
     # Short words like 'I' and 'the' are in almost any line, so only the longer ones count
-    words = [word for word in re.findall(r"[a-z']+", quote.lower()) if len(word) > 3]
+    words = [word for word in re.findall(r"[\w']+", quote.lower()) if len(word) > 3]
     return bool(words) and sum(word in said for word in words) * 2 >= len(words)
 
 
