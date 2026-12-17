@@ -104,10 +104,11 @@ flowchart LR
 | **RAM** | 8 GB | 16 GB |
 | **GPU** | Not needed | 6 GB of VRAM |
 | **CPU** | 4 cores | 8 cores |
-| **Free disk space** | 10 GB | 10 GB |
+| **Free disk space** | 7 GB | 12 GB |
 
 - **GPU**: Ollama uses it and drawing her on the desktop takes a tiny bit, the speech models always run on the CPU. Ollama works with Nvidia, AMD and Apple Silicon GPUs and falls back to the CPU without one. The default model takes about 5 GB of VRAM. With less VRAM, no GPU or only 8 GB of RAM, switch to a smaller model, see [Her brain](#her-brain).
 - **CPU**: Speech recognition keeps about three cores busy while you talk and is close to idle in between. On a slow CPU she takes longer to notice you're done, `stt.model = "small-streaming"` helps there.
+- **Disk**: The default model is 7 GB, Ollama itself about 3.5 GB on Windows and the rest of her under 1 GB. The 7 GB are for her with `llama3.2`.
 - **OS**: Windows 10 or 11 on x64. Linux on x64 with glibc 2.34 or newer (Ubuntu 22.04 and up) or on ARM64 with glibc 2.31 or newer. macOS 15 or newer on Apple Silicon. Moonshine has no builds for Intel Macs or Windows on ARM.
 
 ## 🚀 Installation
