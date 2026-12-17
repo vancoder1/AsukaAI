@@ -436,6 +436,7 @@ How much she can do depends on the system:
 - **`Failed to open audio output`**: No speakers or headphones were found, or they're turned off. `--devices` lists the ones there are.
 - **`Failed to load`** and the name of the model: Usually it's too big for your RAM or VRAM. Pick a smaller one, see [Her brain](#her-brain).
 - **`Failed to set the hotkey`**: Usually another program already uses `Ctrl+Alt+M`. She runs without a mute key then, pick another one in [her settings](#-configuration).
+- **`Failed to read stt.mute_hotkey`**: With a keyboard layout without Latin letters on, like Ukrainian or Russian, she can't find the M and doesn't start. Switch to English before you start her, or use a key like `stt.mute_hotkey = "f9"`.
 - **She doesn't hear you**: Watch the meter after `● listening` while you talk. If it stays flat, she's on the wrong microphone, see [Microphone and speakers](#microphone-and-speakers). `--check` has her say back what she heard, so you can tell the mic, the speech recognition and the speakers apart from her brain.
 - **She stops talking by herself**: Something other than you sounds like a voice to her, like the TV. Raise `stt.interrupt_after` to 0.3. If it happens with nothing else playing, turn the speakers down a bit or use headphones.
 - **She cuts you off**: Raise `stt.max_pause`. If she waits too long after you've finished, lower it.
