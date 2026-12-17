@@ -90,8 +90,8 @@ MERGE_DIARY_PROMPT = ("You keep a diary of your conversations with the user. Her
 
 
 def tokens(text: str) -> int:
-    # A bit high for English, and bytes since a token is fewer letters in Arabic or Chinese
-    return len(text.encode()) // 4
+    # Gemma gets a bit over 4 characters into a token, so this guesses a little high
+    return len(text) // 4
 
 
 def _empty() -> Dict[str, Any]:

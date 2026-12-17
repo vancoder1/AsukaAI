@@ -234,7 +234,8 @@ class AIModel:
 
     def _over_hard_limit(self, input_text: str = '', picture_room: int = 0) -> bool:
         messages = self._messages_for(input_text)
-        size = memory.tokens(''.join(message['content'] for message in messages)) + MESSAGE_TOKENS * len(messages)
+        # In bytes, since a token is fewer letters in Arabic or Chinese
+        size = len(''.join(message['content'] for message in messages).encode()) // 4 + MESSAGE_TOKENS * len(messages)
         return size + picture_room + REPLY_ROOM > self.context_length
 
     def _recent_tokens(self) -> int:
@@ -272,8 +273,9 @@ class AIModel:
 
     def heard(self) -> None:
         # Every short pause in their voice gets here, mostly with nothing to stop
-        if not self._timer and not (self._upkeep_thread and self._upkeep_thread.is_alive()):
-            return
+        with self._lock:
+            if not self._timer and not (self._upkeep_thread and self._upkeep_thread.is_alive()):
+                return
         # Her next reply needs the room, so the memory work has to finish first
         if self._over_hard_limit():
             return
@@ -509,6 +511,9 @@ class AIModel:
         self._closed.set()
         self._interrupt_upkeep()
         self._wait_for(self._upkeep_thread)
+        # The last save may have failed
+        with self._lock:
+            self._write()
         # A ping after the unload would load the model again, and a slow one would hold up quitting
         self.ping_client.close()
         self._wait_for(self.pinger)
