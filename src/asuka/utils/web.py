@@ -12,6 +12,8 @@ from asuka.utils import logging_config as lc
 logger = lc.configure_logger(__name__)
 
 WIKIPEDIA_URL = 'https://en.wikipedia.org/w/api.php'
+# Wikipedia is quicker to block programs that don't say where they're from
+USER_AGENT = 'AsukaAI (https://github.com/vancoder1/AsukaAI)'
 NEWS_URL = 'https://news.google.com/rss/search'
 # Said in almost any question, so they don't tell what it's about
 COMMON = set('a an the is are was were do does did how when who what where which why of in on to for and or much many long '
@@ -30,7 +32,7 @@ def _words(text: str) -> Set[str]:
 
 
 def _get(url: str, **params: object) -> httpx.Response:
-    response = httpx.get(url, params=params, headers={'User-Agent': 'AsukaAI'}, timeout=6, follow_redirects=True)
+    response = httpx.get(url, params=params, headers={'User-Agent': USER_AGENT}, timeout=6, follow_redirects=True)
     response.raise_for_status()
     return response
 
@@ -59,7 +61,7 @@ def _details(question: str) -> str:
 
 def _news(question: str) -> str:
     feed = ElementTree.fromstring(_get(NEWS_URL, q=question, hl='en-US', gl='US', ceid='US:en').content)
-    items = [(parsedate_to_datetime(item.findtext('pubDate')), item.findtext('title')) for item in feed.iter('item')]
+    items = [(parsedate_to_datetime(item.findtext('pubDate')).astimezone(), item.findtext('title')) for item in feed.iter('item')]
     return '\n'.join(f'{day:%B %d, %Y}: {title}' for day, title in sorted(items[:HEADLINES], reverse=True))
 
 
