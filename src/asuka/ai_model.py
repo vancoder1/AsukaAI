@@ -63,6 +63,11 @@ def _is_cloud(model_name: str) -> bool:
     return model_name.endswith('cloud')
 
 
+# Without who made it, the whole name leaves no room for the download bar
+def short_name(model_name: str) -> str:
+    return model_name.split('/')[-1]
+
+
 def preload(model_name: str) -> None:
     if offline.active and _is_cloud(model_name):
         return
@@ -79,7 +84,7 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
     shown = ''
     logged = -1
     try:
-        with console.bar(model_name) as update:
+        with console.bar(short_name(model_name)) as update:
             for progress in client.pull(model_name, stream=True):
                 if progress.digest and progress.total:
                     layers[progress.digest] = (progress.completed or 0, progress.total)
@@ -235,7 +240,7 @@ class AIModel:
             return sum(memory.tokens(message['content']) for message in self.history['messages'])
 
     def _warm_up(self) -> None:
-        with console.step(f'Loading {self.model_name}', self.model_name):
+        with console.step(f'Loading {short_name(self.model_name)}', short_name(self.model_name)):
             try:
                 self._cache_prompt()
             except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:

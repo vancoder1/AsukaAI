@@ -365,7 +365,7 @@ def _start_pet() -> Any:
 
 
 def _print_header(session_id: str) -> None:
-    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.LLAMA_MODEL} · session {session_id}', 'dim'),
+    header = Text.assemble(('Asuka', 'asuka'), (f'  {ai_model.short_name(ai_model.LLAMA_MODEL)} · session {session_id}', 'dim'),
                            (' · offline' if OFFLINE else '', 'dim'))
     console.window.print(header)
 
