@@ -46,7 +46,7 @@ KEEP_ALIVE = '10m'
 PING_GAP = 240
 # A start that fails after the early load leaves the model loaded only this long
 PRELOAD_KEEP_ALIVE = '1m'
-# In character she gets half of the screen wrong, so it's read first without her persona
+# Read without her persona, in character she gets half of it wrong
 READ_SCREEN = ('This is a screenshot. Someone asked about it: "{asked}"\nAnswer them in one or two short sentences, only '
                "with what you can read in it. If it isn't in the screenshot, say so.")
 # Kept with the message in place of the picture
@@ -54,7 +54,7 @@ SEEN = 'You looked at their screen, and this is what it says: {read}'
 UNSEEN = "They asked you to look at their screen, but you can't see it"
 # Without this she says she already did it, or complains about being asked again
 SAY_DONE = 'say so in a few warm words like you did it right as they asked'
-# Seconds in which 'yes', 'a bit more' or a question about the screen is still about the last thing
+# Seconds in which 'yes' or a question is still about the last thing
 FOLLOW_UP_GAP = 120
 # Most she writes down about the screen
 READ_TOKENS = 100
@@ -493,8 +493,8 @@ class AIModel:
         asked_to_look = self.senses.asked_to_look(input_text)
         if asked_to_look:
             self._shown_at = time.time()
-        # A question right after is mostly about the screen too, without a new look she makes it up
-        if self.can_see and (asked_to_look or '?' in input_text and time.time() - self._shown_at < FOLLOW_UP_GAP):
+        # Without a new look she makes up the answer to the next question
+        if self.can_see and ('?' in input_text or asked_to_look) and time.time() - self._shown_at < FOLLOW_UP_GAP:
             shot = self.senses.screenshot()
         if asked_to_look and not shot:
             sensed['screen'] = UNSEEN
