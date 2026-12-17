@@ -226,9 +226,11 @@ class AIModel:
         return messages + [asked]
 
     def _chat(self, messages: List[Dict[str, Any]], stream: bool = False, client: Optional[ollama.Client] = None,
-              **options: Any) -> Any:
+              schema: Optional[Dict[str, Any]] = None, **options: Any) -> Any:
+        # Another num_ctx would make Ollama load the model again
         return (client or self.client).chat(model=self.model_name, messages=messages, stream=stream, think=False,
-                                            keep_alive=KEEP_ALIVE, options={'num_ctx': self.context_length, **options})
+                                            keep_alive=KEEP_ALIVE, format=schema,
+                                            options={'num_ctx': self.context_length, **options})
 
     def _over_hard_limit(self, input_text: str = '', picture_room: int = 0) -> bool:
         messages = self._messages_for(input_text)
@@ -305,10 +307,8 @@ class AIModel:
             thread.join(0.1)
 
     def _upkeep_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
-        parts = self.upkeep_client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
-                                        stream=True, think=False, keep_alive=KEEP_ALIVE, format=schema,
-                                        options={'num_ctx': self.context_length, 'temperature': 0,
-                                                 'num_predict': num_predict})
+        parts = self._chat([{'role': 'user', 'content': prompt}], stream=True, client=self.upkeep_client, schema=schema,
+                           temperature=0, num_predict=num_predict)
         return ''.join(part.message.content for part in parts)
 
     def _upkeep(self) -> None:
@@ -441,11 +441,7 @@ class AIModel:
             response.close()
 
     def _command_chat(self, prompt: str, schema: Optional[Dict[str, Any]], num_predict: int) -> str:
-        # The same num_ctx as her replies, another one would make Ollama load the model again
-        response = self.client.chat(model=self.model_name, messages=[{'role': 'user', 'content': prompt}],
-                                    think=False, keep_alive=KEEP_ALIVE, format=schema,
-                                    options={'num_ctx': self.context_length, 'temperature': 0,
-                                             'num_predict': num_predict})
+        response = self._chat([{'role': 'user', 'content': prompt}], schema=schema, temperature=0, num_predict=num_predict)
         return response.message.content
 
     def _last_exchange(self) -> Optional[Tuple[str, str]]:
