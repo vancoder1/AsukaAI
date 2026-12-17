@@ -494,7 +494,7 @@ class Actions:
             return ''
         try:
             commands = self._steps(find_commands(chat, text, self.routines, before))
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
             logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
         self._did = commands
