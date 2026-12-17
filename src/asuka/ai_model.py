@@ -106,7 +106,8 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
 
 def _find_model(client: ollama.Client, model_name: str) -> None:
     try:
-        client.show(model_name)
+        # A stuck Ollama can't hold up the start
+        ollama.Client(timeout=5).show(model_name)
     except ollama.ResponseError as re:
         if re.status_code != 404:
             logger.error(f'Failed to find model {model_name}: {re.error}')
