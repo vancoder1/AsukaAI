@@ -49,6 +49,11 @@ def set_mute(muted: bool) -> bool:
     return shell.run(['osascript', '-e', f'set volume output muted {"true" if muted else "false"}'])
 
 
+# macOS has no command for it without extra tools, an old routine can still ask
+def set_brightness(level: Optional[int], step: int) -> Optional[int]:
+    return None
+
+
 def open_path(path: str) -> bool:
     return shell.run(['open', path])
 

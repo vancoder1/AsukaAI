@@ -792,7 +792,7 @@ class Actions:
 
     def _routines(self, what: str, when: str, level: Optional[int]) -> str:
         if not self.routines:
-            return 'They have no routines saved, they make one by saying: when I say movie mode, pause the music and dim the screen'
+            return 'They have no routines saved, they make one by saying: when I say movie mode, pause the music and mute the sound'
         known = [f"{name} ({', '.join(map(_step_text, steps))})" for name, steps in self.routines.items()]
         return f"They have these routines: {', '.join(known)}"
 
