@@ -248,7 +248,8 @@ class SettingsWindow:
         def run() -> None:
             try:
                 future.set_result(work())
-            except (ValueError, OSError) as e:
+            # Raised again where the result is read
+            except Exception as e:
                 future.set_exception(e)
 
         # Tk only works from its own thread, so it looks for the result instead of being told
@@ -305,6 +306,9 @@ class SettingsWindow:
             stored.result()
         except ValueError as e:
             self._say(str(e), PROBLEM)
+        except Exception as e:
+            logger.error(f'Failed to save the settings: {e!r}')
+            self._say("Couldn't save it, the newest file in logs says why", PROBLEM)
         else:
             self.root.destroy()
 
