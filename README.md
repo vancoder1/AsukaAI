@@ -104,7 +104,7 @@ Start her from the Start menu or with `start.bat` on Windows, and with `./start.
 - Everything you say while she's busy gets one answer, not one each.
 - `Ctrl+Alt+M` mutes the mic from any window and stops her if she's talking. What you were saying right before is dropped too. Windows only for now.
 - **Push to talk**: Set a talk key in [her settings](#-configuration), like `f9` or `mouse4`, and she only listens while you hold it. Pauses don't matter then, she answers once you let go, and pressing it stops her. Windows only for now.
-- **Type instead**: With the mic muted, or while you don't hold the talk key, you can type to her in her window. `Enter` sends it, `Esc` clears it. Windows only for now, [`--text`](#command-line-options) works everywhere.
+- **Type instead**: With the mic muted, or while you don't hold the talk key, you can type to her in her window. `Enter` sends it, `Esc` clears it. Dragging over text doesn't select it while she runs, that would freeze her. Windows only for now, [`--text`](#command-line-options) works everywhere.
 - **remembering…** means she sorts her memory in a quiet moment. With **catching up on memory…** it's so full that she has to do that before she can answer.
 - Press `Ctrl+C` to quit, that also unloads the model from Ollama right away. If you close the window, Ollama lets go of it within 10 minutes.
 

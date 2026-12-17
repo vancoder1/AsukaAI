@@ -8,6 +8,7 @@ from typing import Callable
 from asuka import console
 
 # From consoleapi.h
+ENABLE_MOUSE_INPUT = 0x10
 ENABLE_QUICK_EDIT_MODE = 0x40
 ENABLE_EXTENDED_FLAGS = 0x80
 # Seconds between looks at what was typed
@@ -33,7 +34,9 @@ class Keyboard:
         if not kernel32.GetConsoleMode(self._handle, ctypes.byref(self._mode)):
             return
         # A click would start selecting text, and that stops everything she prints until it's over
-        kernel32.SetConsoleMode(self._handle, self._mode.value & ~ENABLE_QUICK_EDIT_MODE | ENABLE_EXTENDED_FLAGS)
+        # Without quick edit the mouse wheel comes here too and doesn't scroll anymore
+        mode = self._mode.value & ~(ENABLE_QUICK_EDIT_MODE | ENABLE_MOUSE_INPUT)
+        kernel32.SetConsoleMode(self._handle, mode | ENABLE_EXTENDED_FLAGS)
         self._thread.start()
 
     def _watch(self) -> None:
