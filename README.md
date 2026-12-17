@@ -245,7 +245,7 @@ Before each of your messages she gets a short note of what changed around you, a
 - **The app in front**: Its name and window title, and on Windows whether it's a Steam game.
 - **What's playing**: The song or video and who it's by.
 - **Breaks and battery**: When you've been at the computer for over two hours without a break, and when the laptop battery gets low.
-- **Your screen**: Only when you ask, like "look at this" or "what's on my screen". She gets a picture of your main screen with that message and doesn't keep it. It needs a model that can see pictures, like the default one.
+- **Your screen**: Only when you ask, like "look at this" or "what's on my screen". She reads the screen with the window you're in, looks again if you ask about it in the next two minutes, and keeps only what she read, not the picture. On Linux and macOS it's always the main screen. It needs a model that can see pictures, like the default one.
 
 <details>
 <summary><b>On Linux and macOS</b></summary>

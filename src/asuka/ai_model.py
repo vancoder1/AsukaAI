@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import threading
+import time
 from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import httpx
@@ -53,7 +54,7 @@ SEEN = 'You looked at their screen, and this is what it says: {read}'
 UNSEEN = "They asked you to look at their screen, but you can't see it"
 # Without this she says she already did it, or complains about being asked again
 SAY_DONE = 'say so in a few warm words like you did it right as they asked'
-# Seconds after her reply in which 'yes' or 'a bit more' is still about it
+# Seconds in which 'yes', 'a bit more' or a question about the screen is still about the last thing
 FOLLOW_UP_GAP = 120
 # Most she writes down about the screen
 READ_TOKENS = 100
@@ -184,6 +185,7 @@ class AIModel:
         self._alarms: List[str] = []
         self._alarms_lock = threading.Lock()
         self._screen_room = 0
+        self._shown_at = 0.0
         self._lock = threading.Lock()
         self._stop_upkeep = threading.Event()
         self._timer: Optional[threading.Timer] = None
@@ -493,10 +495,14 @@ class AIModel:
             told = memory.told(self.history)
         sensed = self.senses.notice(told)
         shot = None
-        if self.senses.asked_to_look(input_text):
-            shot = self.senses.screenshot() if self.can_see else None
-            if not shot:
-                sensed['screen'] = UNSEEN
+        asked_to_look = self.senses.asked_to_look(input_text)
+        if asked_to_look:
+            self._shown_at = time.time()
+        # A question right after is mostly about the screen too, without a new look she makes it up
+        if self.can_see and (asked_to_look or '?' in input_text and time.time() - self._shown_at < FOLLOW_UP_GAP):
+            shot = self.senses.screenshot()
+        if asked_to_look and not shot:
+            sensed['screen'] = UNSEEN
         if sensed:
             logger.info(f'Noticed: {memory.sensed_note(sensed).strip()}')
         return sensed, shot
