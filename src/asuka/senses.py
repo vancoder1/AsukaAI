@@ -30,7 +30,7 @@ RETRY_GAP = 60
 BREAK = 10 * 60
 # Holidays further off than this many days don't come up
 HOLIDAY_DAYS = 14
-# Longer titles are mostly file paths and lists of tabs
+# Longer titles are mostly file paths, lists of tabs and videos
 TITLE_LENGTH = 80
 # Said once when it's over, so she doesn't think it still goes on
 OVER = {'playing': 'Nothing is playing anymore', 'battery': 'The laptop is plugged in again',
@@ -201,7 +201,8 @@ class Senses:
         # A video in the browser is already in the window title
         if not title or (self._app and title in self._app[1]):
             return ''
-        return f'Playing: "{_clean(title)}"' + (f' by {_clean(artist)}' if artist else '')
+        title, artist = _clean(title)[:TITLE_LENGTH], _clean(artist)[:TITLE_LENGTH]
+        return f'Playing: "{title}"' + (f' by {artist}' if artist else '')
 
     def hears_music(self) -> bool:
         return bool(self._playing)
