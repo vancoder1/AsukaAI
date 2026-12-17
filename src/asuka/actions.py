@@ -736,7 +736,7 @@ class Actions:
         name = f' for {what}' if what else ''
         return f'You set a {length_text(timer.length, True)} timer{name}, it goes off at {clock_text(due, now)}'
 
-    # In steps of a minute at most, the wait doesn't count time the computer slept on Linux and macOS
+    # A minute at a time, Linux and macOS don't count the time asleep in a wait
     def _schedule(self, timer: Timer) -> None:
         left = (timer.due - datetime.datetime.now()).total_seconds()
         timer.thread = threading.Timer(max(0.0, min(left, 60)), self._ring, args=(timer,))
