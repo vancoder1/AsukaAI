@@ -66,8 +66,9 @@ curl -fL -o "%ARCHIVE%" https://github.com/vancoder1/AsukaAI/archive/refs/heads/
 )
 
 :: This file gets replaced too, so the rest is one block again
+:: tar reads the archive through <, it can't open a path with Cyrillic letters
 (
-    "%TAR%" -xf "%ARCHIVE%" --strip-components=1 || (
+    "%TAR%" -xf - --strip-components=1 < "%ARCHIVE%" || (
         echo [ERROR] Update failed
         echo [HELP] Close Asuka if she's running, then run this again
         goto end
