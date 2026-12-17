@@ -59,7 +59,7 @@ class SmartTurn:
         options = ort.SessionOptions()
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.inter_op_num_threads = 1
-        # Every core is a bit faster on an idle PC, but 3x slower than 4 threads once a game or her own STT is busy
+        # All cores are quicker on an idle PC, but 3x slower than 4 next to a game
         options.intra_op_num_threads = 4
         return ort.InferenceSession(self.model_path, sess_options=options, providers=['CPUExecutionProvider'])
 

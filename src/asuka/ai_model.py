@@ -37,9 +37,9 @@ QUIET_GAP = 5.0
 REPLY_ROOM = 512
 # Tokens the chat template adds around every message, measured on gemma
 MESSAGE_TOKENS = 6
-# Tokens of chat moved into her memory at a time, small enough to be done in a short pause
+# Tokens of chat moved into her memory at a time, small enough for a short pause
 CHUNK_TOKENS = 256
-# Ollama lets go of the model this long after the last request, so closing the window doesn't keep it loaded for good
+# So closing the window doesn't keep the model loaded for good
 KEEP_ALIVE = '10m'
 # Seconds between the pings that keep the model loaded while Asuka runs
 PING_GAP = 240
@@ -72,7 +72,7 @@ def preload(model_name: str) -> None:
     if offline.active and _is_cloud(model_name):
         return
     try:
-        # Without a prompt it only loads the model, another num_ctx would load it again later
+        # No prompt only loads the model, another num_ctx would load it again
         ollama.Client().generate(model=model_name, keep_alive=PRELOAD_KEEP_ALIVE, options={'num_ctx': CONTEXT_LENGTH})
     # Only a head start, connect() finds out what's wrong and says so
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
@@ -91,7 +91,7 @@ def _pull_model(client: ollama.Client, model_name: str) -> None:
                     done = sum(done for done, _ in layers.values())
                     total = sum(total for _, total in layers.values())
                     update(done, total)
-                    # In steps of 10%, so the log shows how far a stuck pull got without thousands of lines
+                    # Steps of 10% show how far a stuck pull got
                     if done * 10 // total > logged:
                         logged = done * 10 // total
                         logger.info(f'Pulling {model_name}: {logged * 10}%')
@@ -186,7 +186,7 @@ class AIModel:
         self._timer: Optional[threading.Timer] = None
         self._upkeep_thread: Optional[threading.Thread] = None
         self._closed = threading.Event()
-        # What a reply that waits for the memory work is going to say, None when nothing waits
+        # What a waiting reply is going to say, None when nothing waits
         self._waiting: Optional[str] = None
         if self._over_hard_limit():
             # Ollama refuses a prompt that doesn't fit, so this can't wait for a quiet moment
@@ -249,7 +249,7 @@ class AIModel:
                                       'A model too big for your RAM or VRAM fails here too, try a smaller llama.model')
 
     def _cache_prompt(self, client: Optional[ollama.Client] = None) -> None:
-        # Puts the system prompt and history into Ollama's cache, so the next reply only has to read the new message
+        # So the next reply only has to read the new message
         self._chat(self._messages_for('')[:-1], client=client, num_predict=1)
 
     def _initialize_pinger(self) -> threading.Thread:
@@ -260,7 +260,7 @@ class AIModel:
     def _keep_loaded(self) -> None:
         while not self._closed.wait(PING_GAP):
             try:
-                # Without a prompt it only loads the model. A different num_ctx would make Ollama load it all over again
+                # No prompt only loads the model, another num_ctx would load it again
                 self.ping_client.generate(model=self.model_name, keep_alive=KEEP_ALIVE,
                                           options={'num_ctx': self.context_length})
             # A closed client, from close(), comes back as RuntimeError
@@ -326,7 +326,7 @@ class AIModel:
         if not changed:
             return
         try:
-            # The start of the prompt changed, so it's read in now instead of when the next reply is waiting
+            # Her prompt changed, so it's read in now and not while a reply waits
             self._cache_prompt(self.upkeep_client)
         except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError) as e:
             if not self._stop_upkeep.is_set():
@@ -366,7 +366,7 @@ class AIModel:
             chunk = messages[:memory.oldest_chunk(messages, size)]
             facts = self.history['facts']
             try:
-                # A day at a time, so dates like 'in two weeks' get counted from the day they were said
+                # A day at a time, so 'in two weeks' counts from the day it was said
                 for day, said in memory.by_day(chunk):
                     facts = memory.update_facts(self._upkeep_chat, facts, memory.transcript(said), day or today)
             except json.JSONDecodeError as e:
@@ -376,11 +376,11 @@ class AIModel:
                 if len(chunk) > 2 and size > 1:
                     size //= 2
                     continue
-                # Even one exchange didn't work, and it would fail the same way every time, so it only goes in the diary
+                # It would fail the same way every time, so it only goes in the diary
                 logger.error(f'Failed to read the facts in one exchange, it only goes in the diary: {e}')
                 facts = self.history['facts']
             diary = memory.write_diary(self._upkeep_chat, self.history['diary'], chunk, facts)
-            # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
+            # The chunk only leaves once both are done, so getting cut off loses nothing
             with self._lock:
                 self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
                 memory.save(self.history_path, self.history)
@@ -400,7 +400,7 @@ class AIModel:
         return True
 
     def stream(self, input_text: str) -> Generator[str, None, None]:
-        # Stored with the message, so its time note reads the same next turn and Ollama's cache still matches
+        # Stored with the message, so Ollama's cache still matches next turn
         self._asked_at = datetime.datetime.now().isoformat(timespec='seconds')
         self._sensed, shot = self._notice(f'{self._carried} {input_text}'.strip())
         # The notes and the picture need room too

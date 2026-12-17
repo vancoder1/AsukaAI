@@ -46,7 +46,7 @@ BRIGHTNESS_SCRIPT = ('$ErrorActionPreference = "Stop"; '
                      '$new = [Math]::Max(0, [Math]::Min(100, {level})); '
                      '$screen | Invoke-CimMethod -MethodName WmiSetBrightness '
                      '-Arguments @{{Timeout = 0; Brightness = $new}} | Out-Null; $new')
-# Seconds before a name that isn't in the list reads it again, websites miss it every time
+# Seconds before an unknown name reads the list again, websites always miss
 APPS_GAP = 5 * 60
 
 
@@ -105,7 +105,7 @@ def apps() -> Dict[str, str]:
 async def _media(action: str) -> bool:
     manager = await MediaManager.request_async()
     sessions = list(manager.get_sessions())
-    # Windows' current one can be a paused Spotify while YouTube plays, so it goes by what plays
+    # The current one can be a paused Spotify while YouTube plays
     playing = [session for session in sessions
                if session.get_playback_info().playback_status == PlaybackStatus.PLAYING]
     if action == 'pause':
@@ -217,7 +217,7 @@ def _title(window: int) -> str:
     return buffer.value
 
 
-# The app and its windows, the topmost first, or only the window in front without a name
+# The app and its windows, topmost first, without a name the one in front
 def _find(name: Optional[str]) -> Optional[Tuple[str, List[int]]]:
     if name is None:
         front = desktop.front_app()
@@ -292,7 +292,7 @@ def lock() -> None:
 
 
 def sleep() -> None:
-    # With hibernation turned on this hibernates instead, like the Start menu's Sleep does then
+    # With hibernation on this hibernates, like the Start menu's Sleep
     if not powrprof.SetSuspendState(False, False, False):
         logger.error(f'Failed to put the computer to sleep: {ctypes.get_last_error()}')
 

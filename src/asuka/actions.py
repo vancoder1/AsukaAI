@@ -71,7 +71,7 @@ ACTIONS = {
     'delete_routine': 'forget a routine they saved (its name in what)',
     'routines': 'tell them what routines they have or what one does',
 }
-# Only Windows lets her do that for now
+# Only works on Windows so far
 if sys.platform != 'win32':
     ACTIONS = {name: meaning for name, meaning in ACTIONS.items() if name not in PLACES}
 # macOS has no command for it without extra tools
@@ -666,7 +666,7 @@ class Actions:
             return f'You opened {what} in their browser'
         if offline.active:
             return self._cant(f"open {what}, which isn't an app on their computer")
-        # Like a search that goes straight to the first result, for sites like YouTube or Reddit
+        # Straight to the first result, for sites like YouTube or Reddit
         webbrowser.open(f'https://duckduckgo.com/?q={quote_plus("!ducky " + what)}')
         return f"You opened the website for {what}, it isn't an app on their computer"
 

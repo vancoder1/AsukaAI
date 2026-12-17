@@ -27,7 +27,7 @@ WORDS = {
 }
 
 
-# Like Springfield, Illinois, USA, the parts after the name pick one of the cities with that name
+# For Springfield, Illinois, USA, the rest picks which Springfield
 def find_city(name: str) -> Optional[Dict[str, Any]]:
     city, *where = [part.strip().lower() for part in name.split(',')]
     response = httpx.get(GEOCODING_URL, params={'name': city, 'count': 100}, timeout=10)

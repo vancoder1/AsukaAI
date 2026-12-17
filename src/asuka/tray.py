@@ -25,7 +25,7 @@ ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 STARTUP_LINK = os.path.join(windows_folders.find(CSIDL_STARTUP), 'Asuka.lnk')
 START_MENU_LINK = os.path.join(windows_folders.find(CSIDL_PROGRAMS), 'Asuka.lnk')
 START = os.path.join(ROOT, 'start.bat')
-# Windows Terminal only minimizes when asked to hide, the old console window really hides
+# Windows Terminal only minimizes instead of hiding, conhost really hides
 CONHOST = os.path.join(os.environ['SystemRoot'], 'System32', 'conhost.exe')
 LINK_SCRIPT = ('$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); '
                '$link.TargetPath = $env:TARGET; $link.Arguments = $env:ARGS; $link.WorkingDirectory = $env:DIR; '

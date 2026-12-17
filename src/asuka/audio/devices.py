@@ -30,14 +30,14 @@ def _devices(kind: str) -> List[Dict[str, Any]]:
     default = _default(kind)
     if default is None:
         return every
-    # Windows lists every device once per host API, the one the default device is on is the one to use
+    # Windows lists a device once per host API, so only the default's counts
     host_api = sd.query_devices(default)['hostapi']
     found = []
     for device in every:
         if device['hostapi'] != host_api:
             continue
         name = device['name']
-        # MME cuts names at 31 characters, the other host APIs have the whole name, WDM-KS sometimes with more on it
+        # MME cuts names at 31 characters, the other host APIs have the whole one
         if len(name) == CUT_NAME:
             names = collections.Counter(other['name'] for other in every
                                         if other['name'].startswith(name) and other['name'] != name)

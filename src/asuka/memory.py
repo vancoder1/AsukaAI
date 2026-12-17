@@ -17,7 +17,7 @@ from asuka.utils import logging_config as lc
 
 logger = lc.configure_logger(__name__)
 
-# Takes the prompt, the JSON schema the answer has to follow or None, and the most tokens to write
+# Prompt, JSON schema for the answer or None, most tokens to write
 Chat = Callable[[str, Optional[Dict[str, Any]], int], str]
 
 # A confused model can't rewrite the whole list in one go
@@ -418,7 +418,7 @@ def _date(month: str, day: str, year: str) -> Optional[datetime.date]:
 def _plan_date(fact: Dict[str, str]) -> Optional[datetime.date]:
     found = [_date(*parts) for parts in re.findall(r'([A-Z][a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?, (\d{4})', fact['text'])]
     dates = [date for date in found if date]
-    # A leftover 'tomorrow' or 'tonight' counts from the day the fact was heard, 'today' is usually done
+    # A leftover 'tomorrow' or 'tonight' counts from when it was heard
     heard = datetime.date.fromisoformat(fact['date'])
     if re.search(r'\btomorrow\b', fact['text'], re.I):
         dates.append(heard + datetime.timedelta(days=1))
@@ -470,10 +470,10 @@ def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
 def trim_facts(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
     if tokens(_facts_text(facts)) <= limit:
         return facts
-    # The oldest facts are often the ones that matter most, like the user's name, so it picks what goes
+    # The oldest facts, like their name, often matter most, so she picks
     facts = _drop_least(chat, facts, limit)
     today = datetime.date.today()
-    # Still too long, so plans that are over go first, then the facts heard about longest ago
+    # Still too long, so plans that are over go first, then what came up longest ago
     while facts and tokens(_facts_text(facts)) > limit:
         # Only pinned facts left, so one of those has to go
         candidates = [fact for fact in facts if not PINNED.search(fact['text'])] or facts
@@ -491,7 +491,7 @@ def _level(entry: Dict[str, Any]) -> int:
 
 
 def _group_of(entry: Dict[str, Any]) -> Any:
-    # Days go together by week, weeks by month, months by year, anything longer all together
+    # Days go by week, weeks by month, months by year, anything longer together
     level = _level(entry)
     if level == 3:
         return level
@@ -524,7 +524,7 @@ def roll_up_diary(chat: Chat, diary: List[Dict[str, Any]], limit: int) -> List[D
                          'keeping the first sentences')
             text = ' '.join(re.split(r'(?<=[.!?])\s+', entry['text'].strip())[0] for entry in group)
         diary[start:end] = [{'start': group[0]['start'], 'end': group[-1]['end'], 'text': text}]
-        # One entry left can only get shorter once, a limit smaller than that would loop forever
+        # One entry can only get shorter once, a smaller limit would loop forever
         if end - start == 1:
             break
     return diary

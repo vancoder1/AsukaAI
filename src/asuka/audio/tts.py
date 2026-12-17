@@ -21,9 +21,9 @@ SPEAKERS = config.get('tts.speakers')
 
 # Emoji and markdown symbols, the voice would read them out
 UNSPEAKABLE = re.compile('[#_`\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]')
-# Even a long action like *leans back and crosses her arms* is shorter, a * open this long wasn't one
+# An action is shorter than this, a * open this long wasn't one
 MAX_ACTION = 200
-# Seconds without a call from the speaker before it counts as gone, like headphones that got turned off
+# Seconds without a call from the speaker before it counts as gone
 DEVICE_TIMEOUT = 2.0
 # How fast jane reads, to guess the length of a sentence that isn't fully made yet
 CHARS_PER_SECOND = 14
@@ -50,7 +50,7 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
                     kept += char
             elif char == '*':
                 held = None
-            # A * with a space after it is a bullet or "2 * 3", and an action doesn't go over a line or run this long
+            # "* " is a bullet or "2 * 3", and an action never goes over a line
             elif (not held and char.isspace()) or char == '\n' or len(held) >= MAX_ACTION:
                 kept += held + char
                 held = None
@@ -103,7 +103,7 @@ def _sentences(pieces: Iterable[str]) -> Iterator[str]:
 def _said_part(text: str, played: float) -> str:
     if played >= 1:
         return text
-    # The voice gives no word timings, so the cut is guessed from how much of the sentence's audio played
+    # No word timings, so the cut is guessed from how much audio played
     heard = text[:int(len(text) * played) + 1]
     said = heard[:heard.rfind(' ') + 1].strip()
     return f'{said}...' if said else ''
@@ -250,7 +250,7 @@ class TTS:
         # Short waits so Ctrl+C still gets through on Windows
         while not self._played.wait(0.1):
             if time.time() - self._last_play_at > DEVICE_TIMEOUT:
-                # PortAudio only knows the devices it saw at the start, so a new stream can land on the same dead one
+                # PortAudio can hand back the same dead device, so it only tries once
                 if reopened or not self._reopen_player():
                     logger.error('Failed to play audio, the rest of this reply stays quiet')
                     with self._lock:
