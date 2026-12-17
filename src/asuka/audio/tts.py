@@ -43,8 +43,8 @@ def _speakable(pieces: Iterable[str]) -> Iterator[str]:
         kept = ''
         for char in piece:
             if held is None:
-                # A * inside a word never starts an action, like f*ck or the * at the end of *smiles*
-                if char == '*' and not previous.isalnum():
+                # Not the start of an action, like in f*ck or at the end of *smiles* and **so good**
+                if char == '*' and not previous.isalnum() and previous != '*':
                     held = ''
                 elif char != '*':
                     kept += char
@@ -291,14 +291,11 @@ class TTS:
         old_player = self.player
         try:
             self.player = self._initialize_player()
-        except RuntimeError:
+        except console.Failure:
             return False
         # Opening a bluetooth device can take a while, that time doesn't count
         self._last_play_at = time.time()
-        try:
-            old_player.close()
-        except sd.PortAudioError as e:
-            logger.error(f'Failed to close the old audio output: {e}')
+        old_player.close()
         return True
 
     def stop(self) -> None:

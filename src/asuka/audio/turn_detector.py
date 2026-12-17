@@ -6,7 +6,8 @@ import onnxruntime as ort
 from asuka import ROOT
 from asuka.utils import download
 
-MODEL_URL = 'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx'
+MODEL_REVISION = 'f766f81d3cfdf7737ac64aad813d91bbfd56bf93'
+MODEL_URL = f'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/{MODEL_REVISION}/smart-turn-v3.2-cpu.onnx'
 MODEL_PATH = os.path.join(ROOT, 'models', 'smart-turn-v3.2-cpu.onnx')
 SAMPLE_RATE = 16000
 WINDOW = 8 * SAMPLE_RATE

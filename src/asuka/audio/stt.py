@@ -42,11 +42,15 @@ SURE = 0.9
 KEYTERM_BOOST = 4
 # At most this, so a short word over her voice still starts a line
 LINE_THRESHOLD = 0.3
+# Seconds without a call from the mic before it counts as gone, bluetooth ones start slow
+MIC_TIMEOUT = 5.0
+# Samples a stream can take before it starts over, each update goes over all of them again
+LONG_STREAM = 60 * SAMPLE_RATE
 
 
 class STT(TranscriptEventListener):
     def __init__(self,
-                 on_turn: Callable[[str, float, float], None],
+                 on_turn: Callable[[str, float], None],
                  on_speech: Callable[[], None],
                  language: str = LANGUAGE,
                  model: str = MODEL,
@@ -70,8 +74,10 @@ class STT(TranscriptEventListener):
         self.muted = False
         self.mic: Optional[sd.InputStream] = None
         self._resampler: Optional[echo_canceller.Resampler] = None
+        self._heard_at = 0.0
+        self._opened_at = 0.0
         self._voiced = 0
-        self._quiet = 0
+        self._quiet = QUIET_CHUNKS
         self._spoke = False
         self._talking = False
         self._recent = collections.deque(maxlen=RECENT_BLOCKS)
@@ -84,7 +90,6 @@ class STT(TranscriptEventListener):
         self._closed = threading.Event()
         self._lines: List[str] = []
         self._audio = np.zeros(0, dtype=np.float32)
-        self._speech_start = 0.0
         self._speech_end = 0.0
         self._timer: Optional[threading.Timer] = None
         self._lock = threading.Lock()
@@ -155,15 +160,40 @@ class STT(TranscriptEventListener):
         self.stream.start()
         self.worker.start()
         try:
-            self.mic = self._initialize_mic()
-            self.echo_canceller.start()
-            self.mic.start()
+            self._open_mic()
         except sd.PortAudioError as e:
             logger.error(f'Failed to open the microphone: {e}')
             raise console.Failure('Failed to open the microphone', MIC_HINT)
         self.started_at = time.time()
 
+    def _open_mic(self) -> None:
+        try:
+            self.mic = self._initialize_mic()
+            self.echo_canceller.start()
+            self.mic.start()
+        finally:
+            self._opened_at = time.time()
+
+    # A mic that got unplugged only goes quiet, nothing else tells
+    def check_mic(self) -> None:
+        if time.time() - max(self._heard_at, self._opened_at) < MIC_TIMEOUT:
+            return
+        # Said once, it can stay unplugged for hours
+        if self._heard_at > self._opened_at:
+            logger.error('The microphone stopped, opening it again until it works...')
+        if self.mic:
+            self.mic.close()
+            self.mic = None
+        try:
+            self._open_mic()
+        # Still unplugged, the next try comes soon
+        except sd.PortAudioError:
+            pass
+
     def restart(self) -> None:
+        # Someone's already talking again, that would cut their sentence in two
+        if self._quiet < QUIET_CHUNKS:
+            return
         with self._stream_lock:
             self._restart_stream()
 
@@ -177,6 +207,7 @@ class STT(TranscriptEventListener):
 
     # On the mic's thread, so Moonshine gets the audio on another one
     def _hear(self, indata: np.ndarray, frames: int, time_info: Any, status: sd.CallbackFlags) -> None:
+        self._heard_at = time.time()
         audio = self.echo_canceller.clean(self._resampler(indata[:, 0]), self.mic.latency)
         if self.muted:
             audio = np.zeros_like(audio)
@@ -223,6 +254,9 @@ class STT(TranscriptEventListener):
                     self.stream.add_audio(audio, SAMPLE_RATE)
                     if any(paused for _, _, paused in pieces):
                         self._end_line_early()
+                    # With music on nobody may take a turn for hours, a second of quiet never cuts a word
+                    elif self._fed > LONG_STREAM and not self._lines and self._quiet * voice_detector.CHUNK > SAMPLE_RATE:
+                        self._restart_stream()
                 except MoonshineError as e:
                     logger.error(f'Failed to transcribe: {e}')
 
@@ -262,8 +296,6 @@ class STT(TranscriptEventListener):
         heard = self._is_voiced(line.start_time, line.duration)
         with self._lock:
             if line.text.strip() and heard:
-                if not self._lines:
-                    self._speech_start = self.started_at + line.start_time
                 self._lines.append(line.text.strip())
                 self._speech_end = self.started_at + line.start_time + line.duration
                 self._audio = np.concatenate([self._audio, np.asarray(line.audio_data, dtype=np.float32)])
@@ -287,7 +319,7 @@ class STT(TranscriptEventListener):
                 self._timer.cancel()
                 self._timer = None
             text = ' '.join(self._lines)
-            speech_start, speech_end = self._speech_start, self._speech_end
+            speech_end = self._speech_end
             self._lines = []
             self._audio = np.zeros(0, dtype=np.float32)
             self._recent.clear()
@@ -295,17 +327,18 @@ class STT(TranscriptEventListener):
             console.status.waiting = False
         # Half a sentence from before the mic got muted
         if text and not self.muted:
-            self.on_turn(text, speech_start, speech_end)
+            self.on_turn(text, speech_end)
 
     def close(self) -> None:
-        with self._lock:
-            if self._timer:
-                self._timer.cancel()
         if self.mic:
             self.mic.close()
         self._closed.set()
         self._heard.put((np.zeros(0, dtype=np.float32), False, False))
         if self.worker.is_alive():
             self.worker.join()
+        # The worker can still start one until it ends
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
         self.stream.close()
         self.transcriber.close()

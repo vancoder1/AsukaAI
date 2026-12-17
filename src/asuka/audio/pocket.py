@@ -202,10 +202,10 @@ class PocketTTS:
             state[entry['input_name']] = result[1 + entry['index']]
         return result[0].reshape(-1)
 
-    def _frames_to_decode(self, waiting: int, decoded: int, started: Optional[float], start: float) -> int:
+    def _frames_to_decode(self, waiting: int, decoded: int, started: Optional[float]) -> int:
         if started is None:
             return FIRST_FRAMES if waiting >= FIRST_FRAMES else 0
-        ahead = decoded / self.bundle['frame_rate'] - (time.perf_counter() - start - started)
+        ahead = decoded / self.bundle['frame_rate'] - (time.perf_counter() - started)
         if ahead < TARGET_BUFFER:
             return min(waiting, 3)
         return MAX_FRAMES if waiting >= MAX_FRAMES else 0
@@ -215,16 +215,15 @@ class PocketTTS:
         decoder = self._state(self.bundle['mimi_state_manifest'])
         latents = []
         decoded = 0
-        start = time.perf_counter()
         started = None
         for latent in self._latents(text, voice, stop):
             latents.append(latent)
-            count = self._frames_to_decode(len(latents) - decoded, decoded, started, start)
+            count = self._frames_to_decode(len(latents) - decoded, decoded, started)
             if count:
                 yield self._decode(latents[decoded:decoded + count], decoder)
                 decoded += count
                 if started is None:
-                    started = time.perf_counter() - start
+                    started = time.perf_counter()
         if decoded < len(latents) and not stop.is_set():
             yield self._decode(latents[decoded:], decoder)
 
