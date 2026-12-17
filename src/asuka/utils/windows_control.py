@@ -31,6 +31,7 @@ SWP_NOZORDER = 0x0004
 MONITOR_DEFAULTTONEAREST = 2
 # From dwmapi.h
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
+DWMWA_CLOAKED = 14
 # From windef.h, positions in real pixels on every screen
 PER_MONITOR_AWARE_V2 = -4
 CREATE_NO_WINDOW = 0x08000000
@@ -186,12 +187,19 @@ def _windows() -> List[int]:
     def add(window: int, _: int) -> bool:
         if (user32.IsWindowVisible(window) and user32.GetWindowTextLengthW(window)
                 and not user32.GetWindow(window, GW_OWNER) and window != desktop.OWN_WINDOW
-                and _class(window) not in desktop.SHELL_WINDOWS):
+                and _class(window) not in desktop.SHELL_WINDOWS and not _is_cloaked(window)):
             found.append(window)
         return True
 
     user32.EnumWindows(EnumWindowsProc(add), 0)
     return found
+
+
+# Store apps keep a window nobody sees after they close
+def _is_cloaked(window: int) -> bool:
+    cloaked = wintypes.DWORD()
+    dwmapi.DwmGetWindowAttribute(window, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+    return bool(cloaked.value)
 
 
 def _class(window: int) -> str:
