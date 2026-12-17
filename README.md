@@ -291,7 +291,7 @@ There's no account and no tracking in her. What you say, what she remembers and 
 
 Websites and searches open in your own browser. A name that's neither an app nor an address goes through DuckDuckGo there.
 
-To keep her fully offline, tick it in [her settings](#-configuration) or set `network.offline = true`. Then every connection from her gets refused, except to Ollama. She loses the weather, YouTube, websites and looking things up, the rest works the same. `-cloud` models don't work then, and new models have to be downloaded with `--download`. Holidays need a city she already knows.
+To keep her fully offline, tick it in [her settings](#-configuration) or set `network.offline = true`. Then every connection from her gets refused, except to Ollama. She loses the weather, YouTube, websites and looking things up, the rest works the same. `-cloud` models don't work then, and new models have to be downloaded with `--download`. Holidays need a city she already knows, setting one in her settings still looks it up once.
 
 Ollama is a program of its own and looks for updates by itself. To turn off its cloud too, set the environment variable `OLLAMA_NO_CLOUD=1` and restart it.
 

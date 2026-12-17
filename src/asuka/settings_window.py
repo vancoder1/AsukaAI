@@ -372,7 +372,10 @@ def _store(changes: Dict[str, Any], startup: Optional[bool]) -> None:
         _check_hotkey(changes['stt.mute_hotkey'])
     if 'senses.city' in changes:
         from asuka import setup
-        changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
+        try:
+            changes['senses.city'] = setup.check_city(changes['senses.city'] or 'auto')
+        except ValueError as e:
+            raise ValueError(f'{e}. Nothing is saved yet')
     if startup is not None:
         _set_startup(startup)
     try:
