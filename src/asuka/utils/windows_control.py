@@ -225,8 +225,10 @@ def close_app(name: Optional[str]) -> Optional[str]:
     found = _find(name)
     if not found:
         return None
-    for window in found[1]:
-        user32.PostMessageW(window, WM_CLOSE, 0, 0)
+    # Windows doesn't let her touch apps that run as admin
+    if not any([user32.PostMessageW(window, WM_CLOSE, 0, 0) for window in found[1]]):
+        logger.error(f'Failed to close {found[0]}: {ctypes.get_last_error()}')
+        return None
     return found[0]
 
 
@@ -259,7 +261,7 @@ def arrange(name: Optional[str], how: str) -> Optional[str]:
     app, (window, *_) = found
     if how == 'minimize':
         user32.ShowWindow(window, SW_MINIMIZE)
-        return app
+        return app if user32.IsIconic(window) else None
     if user32.IsIconic(window) or (how in ('left', 'right') and user32.IsZoomed(window)):
         user32.ShowWindow(window, SW_RESTORE)
     if how == 'maximize':
