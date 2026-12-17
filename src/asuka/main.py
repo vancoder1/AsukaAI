@@ -322,11 +322,9 @@ class ConversationManager:
             self.interrupt()
 
     def hold_to_talk(self) -> None:
-        if self.stt.muted:
-            return
         self.stt.hold()
         console.status.held = True
-        if self._replying:
+        if self._replying and not self.stt.muted:
             self.interrupt()
 
     def let_go(self) -> None:

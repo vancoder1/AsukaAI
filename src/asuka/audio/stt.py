@@ -248,8 +248,8 @@ class STT(TranscriptEventListener):
     def _transcribe(self) -> None:
         while not self._closed.is_set():
             pieces = [self._heard.get()]
-            # What piled up while Moonshine was busy goes in as one update
-            while not self._heard.empty():
+            # What piled up while Moonshine was busy goes in at once, up to the end of a turn
+            while not self._heard.empty() and pieces[-1][2] not in ('muted', 'let go'):
                 pieces.append(self._heard.get())
             audio = np.concatenate([piece for piece, _, _ in pieces])
             if not len(audio):
