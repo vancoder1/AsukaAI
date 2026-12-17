@@ -292,9 +292,9 @@ def best_match(name: str, names: List[str]) -> Optional[str]:
 
 
 def _url(name: str) -> Optional[str]:
-    name = name.strip().lower().replace(' dot ', '.')
-    if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name):
-        return name if name.startswith('http') else f'https://{name}'
+    name = re.sub(' dot ', '.', name.strip(), flags=re.I)
+    if re.fullmatch(r'(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?', name, re.I):
+        return name if re.match('https?://', name, re.I) else f'https://{name}'
     return None
 
 
@@ -601,12 +601,13 @@ class Actions:
                 return f"They asked you to open their {FOLDERS[name] or 'home'} folder, but you couldn't find it"
             return f'You opened their {FOLDERS[name] or "home"} folder'
         url = _url(what)
+        # Some apps look like a website, like Battle.net
+        opened = None if url and '/' in what else self.control.open_app(what)
+        if opened:
+            return f'You opened {opened} for them'
         if url and not offline.active:
             webbrowser.open(url)
             return f'You opened {what} in their browser'
-        opened = self.control.open_app(what)
-        if opened:
-            return f'You opened {opened} for them'
         if offline.active:
             return self._cant(f"open {what}, which isn't an app on their computer")
         # Like a search that goes straight to the first result, for sites like YouTube or Reddit
