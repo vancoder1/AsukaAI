@@ -32,6 +32,7 @@ Exchange = Tuple[str, List[Dict[str, Any]], str]
 
 # These move a window, so it has to be open already
 PLACES = ('front', 'minimize', 'maximize', 'left', 'right')
+BRIGHTNESS = ('brightness_up', 'brightness_down', 'set_brightness')
 ACTIONS = {
     'pause': 'pause the music or video that is playing',
     'play': 'resume playing, or play a song, artist or video they name, on YouTube too (its name in what)',
@@ -73,6 +74,9 @@ ACTIONS = {
 # Only Windows lets her do that for now
 if sys.platform != 'win32':
     ACTIONS = {name: meaning for name, meaning in ACTIONS.items() if name not in PLACES}
+# macOS has no command for it without extra tools
+if sys.platform == 'darwin':
+    ACTIONS = {name: meaning for name, meaning in ACTIONS.items() if name not in BRIGHTNESS}
 EXAMPLES = [
     ('could you pause it', {'action': 'pause'}),
     ('I paused my show earlier',),
@@ -210,6 +214,8 @@ ABOUT = ("When they ask, you can also do things on their computer: play, pause a
          "desktop, lock the computer or put it to sleep, and save a few of these as a routine with its own name. You never "
          "do these on your own. When one would clearly help with what they just said, ask first, like \"Want me to dim the "
          "screen?\"")
+if 'set_brightness' not in ACTIONS:
+    ABOUT = ABOUT.replace(' and the screen brightness', '').replace('dim the screen', 'pause the music')
 ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
                  .replace(' search the web, look things up and check the forecast,', '') +
                  " You're kept offline, so you can't open websites, look things up or check the weather or the news. If "
@@ -860,7 +866,7 @@ class Actions:
 
     def _routines(self, what: str, when: str, level: Optional[int]) -> str:
         if not self.routines:
-            return 'They have no routines saved, they make one by saying: when I say movie mode, pause the music and dim the screen'
+            return 'They have no routines saved, they make one by saying: when I say movie mode, pause the music and mute the sound'
         known = [f"{name} ({', '.join(map(_step_text, steps))})" for name, steps in self.routines.items()]
         return f"They have these routines: {', '.join(known)}"
 
