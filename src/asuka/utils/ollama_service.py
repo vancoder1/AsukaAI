@@ -39,8 +39,9 @@ def is_installed() -> bool:
 
 def answers() -> bool:
     try:
-        ollama.Client().list()
-    except (ConnectionError, httpx.HTTPError):
+        ollama.Client(timeout=5).list()
+    # Another program can sit on its port
+    except (ollama.ResponseError, ConnectionError, httpx.HTTPError):
         return False
     return True
 

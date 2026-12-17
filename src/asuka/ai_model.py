@@ -521,6 +521,7 @@ class AIModel:
         self.ping_client.close()
         self._wait_for(self.pinger)
         try:
-            self.client.generate(model=self.model_name, keep_alive=0)
+            # A stuck Ollama can't hold up quitting
+            ollama.Client(timeout=5).generate(model=self.model_name, keep_alive=0)
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
             logger.error(f'Failed to unload {self.model_name}: {e}')
