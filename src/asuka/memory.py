@@ -12,6 +12,7 @@ if sys.platform == 'win32':
 else:
     import fcntl
 
+from asuka import console
 from asuka import mood_tags
 from asuka.utils import logging_config as lc
 
@@ -114,12 +115,13 @@ def load(path: str) -> Dict[str, Any]:
     if not os.path.exists(path):
         return _empty()
     try:
-        with open(path, encoding='utf-8') as file:
+        # PowerShell 5.1 puts a BOM in front
+        with open(path, encoding='utf-8-sig') as file:
             history = json.load(file)
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         logger.error(f'Failed to read chat history {path}: {e}')
-        raise RuntimeError(f'Failed to read chat history {path}')
-    if isinstance(history, dict) and 'facts' in history:
+        raise console.Failure(f'Failed to read chat history {path}', 'Fix it by hand, or rename it to start over')
+    if isinstance(history, dict):
         # A hand edited file can be missing a part, that part starts out empty
         return {**_empty(), **history}
     # History from an older version, keep a copy of it before it gets converted. An earlier conversion may have left
