@@ -187,7 +187,11 @@ NUMBERS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seve
            'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
            'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90}
 UNITS = {'h': 3600, 'm': 60, 's': 1}
-LENGTH = re.compile(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
+LENGTH = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
+DAYS = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(day|week)s?\b( and a half)?')
+# She can't read real dates, so she asks instead of taking it for today
+DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|months?|years?|'
+                  r'weekend|next week)\b')
 CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
@@ -209,10 +213,14 @@ def _words_to_digits(text: str) -> str:
         return str(sum(NUMBERS[word] for word in found.group(0).split()))
     text = re.sub(rf"\b({'|'.join(NUMBERS)})( ({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
-    return re.sub(r'\ban? (hour|minute|second)', r'1 \1', text)
+    text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
+    text = re.sub(r'\b(a )?quarter of an hour\b', '15 minutes', text)
+    text = re.sub(r'\b((the|a) )?day after tomorrow\b', '2 days', text)
+    text = re.sub(r'\b(\d+) and a half (?=hour|minute|day|week)', r'\1.5 ', text)
+    return re.sub(r'\ban? (hour|minute|second|day|week)', r'1 \1', text)
 
 
-def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datetime:
+def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.date) -> datetime.datetime:
     if found.group(4):
         hour, minute = (12 if found.group(4) == 'noon' else 0), 0
     else:
@@ -228,7 +236,6 @@ def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datet
     guess = not half and hour < 12 and not found.group(4) and not morning
     if guess and (hour < 7 or re.search(r'\b(tonight|evening|afternoon)\b', text)):
         hour, guess = hour + 12, False
-    day = now.date()
     days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
@@ -239,14 +246,27 @@ def _clock(found: re.Match, text: str, now: datetime.datetime) -> datetime.datet
     return due
 
 
+# In seconds, 0 when there is none
+def _length(text: str) -> float:
+    return sum((float(number) + (0.5 if half else 0)) * UNITS[unit[0]] for number, unit, half in LENGTH.findall(text))
+
+
 def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
     text = _words_to_digits(when.lower())
-    seconds = sum(float(number) * UNITS[unit[0]] * (1.5 if half else 1)
-                  for number, unit, half in LENGTH.findall(text))
-    if seconds:
-        return now + datetime.timedelta(seconds=seconds)
-    found = CLOCK.search(text)
-    return _clock(found, text, now) if found else None
+    if DATE.search(text):
+        return None
+    days = sum((float(number) + (0.5 if half else 0)) * (7 if unit == 'week' else 1)
+               for number, unit, half in DAYS.findall(text))
+    text = DAYS.sub('', text)
+    seconds = _length(text)
+    try:
+        later = now + datetime.timedelta(days=days, seconds=seconds)
+    except OverflowError:
+        return None
+    found = None if seconds else CLOCK.search(text)
+    if found:
+        return _clock(found, text, now, later.date())
+    return later if later > now else None
 
 
 # Like 10 minutes, or 10 minute when it goes before a word like timer
@@ -263,6 +283,8 @@ def clock_text(due: datetime.datetime, now: datetime.datetime) -> str:
         return clock
     if due.date() == now.date() + datetime.timedelta(days=1):
         return f'tomorrow at {clock}'
+    if due.date() > now.date() + datetime.timedelta(days=6):
+        return f'{due:%A, %B} {due.day} at {clock}'
     return f"{due.strftime('%A')} at {clock}"
 
 
