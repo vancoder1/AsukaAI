@@ -231,7 +231,8 @@ class STT(TranscriptEventListener):
             if not self._spoke and self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed):
                 self._spoke = True
                 self.on_speech()
-            voiced = voiced or self._voiced >= (LEARNING_CHUNKS if learning else 1)
+            # The detector still hears a voice for a moment after the mic went off
+            voiced = voiced or (listening and self._voiced >= (LEARNING_CHUNKS if learning else 1))
             # A blip like a click or a bit of her echo isn't worth asking Smart Turn about
             self._talking = self._talking or self._voiced >= (LEARNING_CHUNKS if learning else self._voiced_needed)
             if self._talking and self._quiet == QUIET_CHUNKS:
