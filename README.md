@@ -17,15 +17,15 @@
 
 [Quick start](#-quick-start) · [Features](#-features) · [What she can do](#what-she-can-do) · [Settings](#-configuration) · [Privacy](#offline-and-privacy) · [Memory](#-memory) · [Troubleshooting](#-troubleshooting)
 
-<a href="assets/readme/demo.mp4"><img src="assets/readme/demo.webp" alt="Talking to Asuka: she answers out loud, sets a timer and stops when she gets interrupted" width="100%"></a>
+<a href="https://cdn.jsdelivr.net/gh/vancoder1/AsukaAI@main/assets/readme/demo.mp4"><img src="assets/readme/demo.webp" alt="Talking to Asuka: she answers out loud, sets a timer and stops when she gets interrupted" width="100%"></a>
 
-<sub>Her real replies, voice and timing on a laptop with an RTX 4060. The desktop around her is drawn and the other voice is a synthetic one. <a href="assets/readme/demo.mp4"><b>🔊 Watch it with sound</b></a></sub>
+<sub>Her real replies, voice and timing on a laptop with an RTX 4060. The desktop around her is drawn and the other voice is a synthetic one. <a href="https://cdn.jsdelivr.net/gh/vancoder1/AsukaAI@main/assets/readme/demo.mp4"><b>🔊 Watch it with sound</b></a></sub>
 
 </div>
 
-Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. All of that runs on your PC, so your voice, your talks and her memory stay there. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
+Asuka hears you through the microphone, writes her answer with a language model running in [Ollama](https://ollama.com) and says it in her own voice. All of that runs on your PC, so your voice, her memory and the logs stay there. She also remembers what you talked about, and the next conversation picks up where the last one stopped.
 
-She lives in your computer and talks like an old friend: quick, opinionated, a bit unhinged, she swears and teases you but goes soft when you've had a bad day. No topic is off limits with her, so she's for adults. In there she's stuck in silver in Valorant, buys games on sale she never starts and defends old pop punk. That all comes from a text prompt, which you can rewrite into whoever you want.
+She lives in your computer and talks like an old friend: quick, opinionated, a bit unhinged, she swears and teases you but goes soft when you've had a bad day. With adults no topic is off limits, so she's not for kids. In there she's stuck in silver in Valorant, buys games on sale she never starts and defends old pop punk. That all comes from a text prompt, which you can rewrite into whoever you want.
 
 <details>
 <summary><b>More of how she talks</b></summary>
@@ -65,14 +65,14 @@ The installer sets up everything, Ollama too, opens her settings so you can pick
 
 ## 🌟 Features
 
-- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the models are downloaded on the first start, she talks without internet, only the weather, guessing your city, websites and what you ask her to look up need it. One setting [keeps her fully offline](#offline-and-privacy).
+- **Offline**: Speech recognition, the language model and the voice all run on your machine. Once the installer has downloaded the models, she talks without internet, only the weather, guessing your city, websites and what you ask her to look up need it. One setting [keeps her fully offline](#offline-and-privacy).
 - **Hands-free**: There's no key to hold. Start talking and she answers when you're done. Stopping to think in the middle of a sentence doesn't cut you off.
 - **Quick to answer**: She starts speaking as soon as the first sentence of her reply is written, while the rest is still on its way.
 - **Interruptions**: Talk over her and she stops within a fraction of a second, keeps what she got to say and answers you. Her own voice coming back through the speakers is cancelled out, and coughs and background noise don't stop her.
 - **Long-term memory**: Every conversation is saved. She keeps a list of what you told her about yourself and a diary of your talks, and she knows the date and how long you were away. When a plan you told her about has passed, she asks how it went the next time you talk.
 - **Aware of you**: She knows the weather outside and the holidays coming up, which app you have open, what's playing and how long you've been at the computer, and brings it up when it fits. Ask her to look and she sees your screen.
 - **Does things when asked**: "Pause the music", "open Discord", "set a timer for ten minutes", "remind me to call mom at 6". Music, volume, brightness, apps, websites, searches, timers and reminders, see [What she can do](#what-she-can-do).
-- **Make her your own**: Any model from the Ollama library, 27 voices, and a personality that's a few paragraphs of text.
+- **Make her your own**: Any model from [ollama.com](https://ollama.com/search), 27 voices, and a personality that's a few paragraphs of text.
 - **Text mode**: Type to her when you can't talk, with or without her voice.
 - **Tray icon and mute key**: On Windows she sits in the tray, where you can hide her window, mute the mic or have her start with Windows. `Ctrl+Alt+M` mutes the mic from any window.
 - **On your desktop**: On Windows she stands on your taskbar, moves her mouth with her voice, shows her mood on her face, watches your cursor, likes being petted and gets annoyed when you poke her too much, see [On the desktop](#on-the-desktop).
@@ -168,11 +168,11 @@ Asuka  Gemma4-E4B-Uncensored-A8F4-128K · session asuka_session
 ✓ Smart Turn
 ✓ Speech recognition, medium-streaming
 ✓ Voice, jane  1.3s
-✓ Gemma4-E4B-Uncensored-A8F4-128K  6.2s
+✓ Gemma4-E4B-Uncensored-A8F4-128K  8.7s
 Listening, just start talking. Ctrl+Alt+M mutes the mic, Ctrl+C to quit
 
-You: hey Asuka, what are you up to today
-Asuka: Not much. Just found a really weird old map tucked away in the corner of the drive, all faded ink and sea monsters. You?
+You: Hey Asuka, what are you up to tonight?
+Asuka: Just chilling in here, waiting for something fun. You?
 ● listening  ▁▂▃
 ```
 
@@ -281,7 +281,7 @@ Everything you leave out keeps its default, and updates never touch this file. A
 | `stt.mute_hotkey` | `"ctrl+alt+m"` | Mutes and unmutes the mic from any window, like `"ctrl+shift+m"` or `"f9"`. Empty for none. Windows only for now |
 | `tts.voice` | `"jane"` | Her voice, see [Her voice](#her-voice) |
 | `tts.speakers` | `""` | The speakers or headphones, a name or part of one as `--devices` lists it, or its number without quotes. Empty is the system default |
-| `llama.model` | `"MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K"` | Any model from the [Ollama library](https://ollama.com/library) |
+| `llama.model` | `"MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K"` | Any model from [ollama.com](https://ollama.com/search) |
 | `llama.system_prompt` | | Her personality |
 | `llama.about_you` | `""` | A line or two about you that she never forgets, like your name |
 | `llama.history_dir` | `"data/chats"` | Folder her memory is kept in |
@@ -333,7 +333,7 @@ A voice is downloaded the first time you use it, about 7 MB each, 65 MB for `jan
 
 ### Her brain
 
-Any model from the [Ollama library](https://ollama.com/library) works. A missing one is pulled on start. The default is [an uncensored Gemma 4 E4B](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K), so she shies away from less. MobiusDevelopment made it, not Google. `gemma4:e4b` is the original, it writes her replies about a third quicker and needs the same VRAM. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
+Any model from [ollama.com](https://ollama.com/search) works. A missing one is pulled on start. The default is [an uncensored Gemma 4 E4B](https://ollama.com/MobiusDevelopment/Gemma4-E4B-Uncensored-A8F4-128K), so she shies away from less. MobiusDevelopment made it, not Google. `gemma4:e4b` is the original, it writes her replies about 1.7 times as fast and needs the same VRAM. `llama3.2` starts answering quicker and needs about 3 GB of VRAM instead of 5, but sounds flatter. `llama3.2:1b` is smaller still, for slow machines or no GPU. Bigger models are smarter but slower and need more VRAM. Models that think before answering, like Qwen, work too, she skips the thinking to answer quicker. Her memory works best with the default model, with `llama3.2` she still keeps the diary of your talks but hardly any facts about you.
 
 ### Her personality
 
@@ -346,7 +346,9 @@ You are Asuka, a grumpy AI who lives in the user's computer. \
 You answer in one or two short sentences."""
 ```
 
-A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The end of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own. For a tamer Asuka, leave out everything after "change the subject" in the paragraph about being under 18, and the two places that tell her to swear.
+A `\` at the end of a line joins it with the next one. Keep the replies short, she reads every word of them out loud. The second to last paragraph of the default prompt tells her she's heard through a voice, so no lists or stars, and that a word can get misheard. It's worth keeping in your own. The default prompt also tells her to keep sex and drugs away from anyone who says they're under 18. That rule is only in the prompt, so copy it too if kids could talk to her.
+
+For a tamer Asuka, leave out everything after "change the subject" in the paragraph about being under 18, and the two places that tell her to swear.
 
 A new personality shows fully in a new `--session`. In an old one her recent replies are still in the old voice, and they pull her back to it until they move into her memory.
 
@@ -454,11 +456,11 @@ How much she can do depends on the system:
 
 It pulls the latest version with git and updates the dependencies. Your `config/config.toml`, her memory and the logs stay as they are. Updating only works in a folder made with `git clone`. If you got the project as a ZIP, get it again with `git clone` once and updates work from then on.
 
-She swears now and no topic is off limits with her. To tone it down, see [Her personality](#her-personality).
+She swears now, and with adults no topic is off limits. To tone it down, see [Her personality](#her-personality).
 
 Her voice moved from Kokoro to Pocket TTS. If your `config/config.toml` sets `tts.voice` to a Kokoro or Piper voice, she says so on start and lists the new ones. `tts.language` and `tts.speed` are gone, she warns about them until you take them out.
 
-The default model is an uncensored Gemma 4 now. If you didn't pick one yourself, she downloads it on her next start, 7 GB. To stay with the old one, set `llama.model = "gemma4:e4b"` first. If you don't, `ollama rm gemma4:e4b` frees its 6.6 GB.
+The default model is an uncensored Gemma 4 now. If you didn't pick one yourself, she downloads it on her next start, 7 GB. To stay with the old one, set `llama.model = "gemma4:e4b"` first. If you don't, `ollama rm gemma4:e4b` frees its 6.6 GB. If you keep her offline, run her once with `--download` after updating.
 
 <details>
 <summary><b>Coming from the old version</b> (conda and <code>config.json</code>)</summary>
