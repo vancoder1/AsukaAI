@@ -13,6 +13,7 @@ from urllib.parse import quote_plus
 import httpx
 import mss
 
+from asuka import console
 from asuka import memory
 from asuka.memory import Chat
 from asuka.utils import config
@@ -465,7 +466,8 @@ class Actions:
                       for one in saved['timers']]
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             logger.error(f'Failed to read her reminders and routines {self.path}: {e}')
-            raise RuntimeError(f'Failed to read her reminders and routines {self.path}')
+            raise console.Failure(f'Failed to read her reminders and routines {self.path}',
+                                  'Fix it, or rename it to start over without them')
         with self._timers_lock:
             self.routines = routines
             self.timers += timers
