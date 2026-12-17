@@ -332,10 +332,17 @@ class AIModel:
             if not self._stop_upkeep.is_set():
                 logger.error(f'Failed to load the new memory into {self.model_name}: {e}')
 
+    def _write(self) -> None:
+        try:
+            memory.save(self.history_path, self.history)
+        # It's all still in memory, so the next save has it too
+        except OSError as e:
+            logger.error(f'Failed to save her memory: {e}')
+
     def _save(self, **changes: Any) -> None:
         with self._lock:
             self.history.update(changes)
-            memory.save(self.history_path, self.history)
+            self._write()
 
     def _update_memory(self) -> bool:
         today = datetime.date.today().isoformat()
@@ -383,7 +390,7 @@ class AIModel:
             # Only now that both are done does the chunk leave, so a step that got cut off loses nothing
             with self._lock:
                 self.history.update(facts=facts, diary=diary, messages=self.history['messages'][len(chunk):])
-                memory.save(self.history_path, self.history)
+                self._write()
             # Kept in size as it goes, a long catch up would grow every prompt after it
             self._fit_memory()
             changed = True
@@ -502,7 +509,7 @@ class AIModel:
             asked['sensed'] = self._sensed
         with self._lock:
             self.history['messages'] += [asked, {'role': 'assistant', 'content': reply, 'time': now}]
-            memory.save(self.history_path, self.history)
+            self._write()
         if self._over_hard_limit():
             self._start_upkeep()
         elif self.history['old_summary'] or self._recent_tokens() > self.max_token_limit:
