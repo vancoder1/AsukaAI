@@ -53,6 +53,9 @@ class ConversationManager:
         self.session_id = session_id or ai_model.SESSION_ID
         # --check never opens the chat, so it works next to her
         self.session_lock = None if check else self._initialize_lock()
+        # Ollama takes the longest, so it loads the model while the rest loads here
+        if not ((text_mode and mute) or check):
+            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # Before the voice loads, so it starts while her own window is still in front
         self.senses = None if check else senses.Senses()
         self.actions = None if check else self._initialize_actions()
@@ -62,9 +65,6 @@ class ConversationManager:
         self._reply_started_at = 0.0
         self._first_token_at: Optional[float] = None
         self._shown = ''
-        # Ollama takes the longest, so it loads the model while the voice loads here
-        if not ((text_mode and mute) or check):
-            threading.Thread(target=ai_model.preload, args=(ai_model.LLAMA_MODEL,), daemon=True).start()
         # The voice needs the STT first to tell its echo canceller what she says
         if not (text_mode and mute):
             self._stop_telemetry()
@@ -152,7 +152,7 @@ class ConversationManager:
                 self.reply(input_text, time.time())
             else:
                 text, speech_end = self._next_turn()
-                # Said just before the mic got muted, an alarm still gets said
+                # A muted mic drops what it heard, an alarm still gets said
                 if not self.stt.muted or not text.strip():
                     self.reply(text, speech_end)
 
@@ -371,7 +371,14 @@ def _print_header(session_id: str) -> None:
     console.window.print(header)
 
 
+# Hidden in the tray, nobody sees what Python prints
+def _log_crash(kind: Any, error: Any, trace: Any, *_: Any) -> None:
+    logger.critical('Crashed', exc_info=(kind, error, trace))
+
+
 def main() -> None:
+    sys.excepthook = _log_crash
+    threading.excepthook = lambda crash: _log_crash(*crash)
     args = parse_args()
     console.verbose = args.verbose
     if args.devices:
