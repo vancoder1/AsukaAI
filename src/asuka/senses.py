@@ -271,6 +271,8 @@ class Senses:
     def about(self, today: datetime.date) -> str:
         # Waits for the holidays, a later change makes Ollama read the prompt again
         self._ready.wait(5)
+        # Only once, the first check can hang on a bad network
+        self._ready.set()
         holiday = self._holiday(today) if self.holidays is not None else ''
         return f' {holiday}\n\n{NOTES_RULE}' if holiday else f'\n\n{NOTES_RULE}'
 
