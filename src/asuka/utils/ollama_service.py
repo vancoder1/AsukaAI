@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import time
+from typing import Optional
 
 import httpx
 import ollama
@@ -37,9 +38,14 @@ def is_installed() -> bool:
     return shutil.which('ollama') is not None or os.path.exists(WINDOWS_APP) or os.path.exists(MAC_APP)
 
 
+# Made through the proxy a VPN app sets in Windows, requests to this computer come back as 503
+def connect(timeout: Optional[float] = None) -> ollama.Client:
+    return ollama.Client(timeout=timeout, trust_env=False)
+
+
 def answers() -> bool:
     try:
-        ollama.Client(timeout=5).list()
+        connect(timeout=5).list()
     # Another program can sit on its port
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError):
         return False

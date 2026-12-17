@@ -10,6 +10,7 @@ from asuka.audio import devices
 from asuka.audio import pocket
 from asuka.utils import config
 from asuka.utils import logging_config as lc
+from asuka.utils import ollama_service
 from asuka.utils import weather
 
 logger = lc.configure_logger(__name__)
@@ -71,7 +72,7 @@ def check_city(answer: str) -> str:
 
 def installed_models() -> Optional[List[str]]:
     try:
-        return [model.model for model in ollama.Client().list().models]
+        return [model.model for model in ollama_service.connect().list().models]
     except (ollama.ResponseError, ConnectionError, httpx.HTTPError) as e:
         logger.info(f"Couldn't list the Ollama models: {e}")
         return None
