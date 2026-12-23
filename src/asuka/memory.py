@@ -291,15 +291,16 @@ def apply_fact_changes(facts: List[Dict[str, str]], changes: Dict[str, Any], day
         if not text.strip('. '):
             continue
         number = item['replaces']
-        if number is not None and 1 <= number <= len(facts):
-            if kept[number - 1] and _same(text, kept[number - 1]['text']):
+        # Two new facts can take the place of the same old one, then the second is added
+        if number is not None and 1 <= number <= len(facts) and kept[number - 1] is facts[number - 1]:
+            if _same(text, facts[number - 1]['text']):
                 continue
             if changed < MAX_FACT_CHANGES:
                 kept[number - 1] = {'text': text, 'date': day}
                 changed += 1
             else:
                 logger.info(f'Skipped a change, too many in one go: {text}')
-        elif not any(_same(text, fact['text']) for fact in facts + added):
+        elif not any(_same(text, fact['text']) for fact in facts + kept + added):
             added.append({'text': text, 'date': day})
     listed = [item['fact'] for item in changes['facts']]
     for item in changes['no_longer_true']:
