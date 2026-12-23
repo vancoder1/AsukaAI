@@ -43,7 +43,8 @@ user32 = ctypes.WinDLL('user32')
 
 def make_link(path: str, args: str = '', style: int = SW_SHOWNORMAL) -> None:
     # conhost drops the quotes around a path, then cmd trips over a folder like AsukaAI(1)
-    env = dict(os.environ, LINK=path, TARGET=CONHOST, ARGS=f'cmd /c .\\start.bat{args}', DIR=ROOT, ICON=ICON,
+    # /d skips the AutoRun commands, one of them could change the folder
+    env = dict(os.environ, LINK=path, TARGET=CONHOST, ARGS=f'cmd /d /c .\\start.bat{args}', DIR=ROOT, ICON=ICON,
                STYLE=str(style))
     try:
         subprocess.run(['powershell', '-NoProfile', '-Command', LINK_SCRIPT], env=env, check=True, capture_output=True)
