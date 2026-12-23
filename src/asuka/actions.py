@@ -225,7 +225,11 @@ ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
 def _words_to_digits(text: str) -> str:
     def number(found: re.Match) -> str:
         return str(sum(NUMBERS[word] for word in re.split('[ -]', found.group(0))))
+
+    def hundreds(found: re.Match) -> str:
+        return str((1 if found.group(1) == 'a' else int(found.group(1))) * 100 + int(found.group(2) or 0))
     text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
+    text = re.sub(r'\b(\d+|a) hundred(?:(?: and)? (\d+))?\b', hundreds, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
     text = re.sub(r'\bhalf an? day\b', '12 hours', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
