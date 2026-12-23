@@ -20,6 +20,8 @@ logger = lc.configure_logger(__name__)
 
 # Prompt, JSON schema for the answer or None, most tokens to write
 Chat = Callable[[str, Optional[Dict[str, Any]], int], str]
+# A model in the cloud doesn't have to follow the schema
+BAD_ANSWER = (ValueError, KeyError, TypeError, AttributeError)
 
 # A confused model can't rewrite the whole list in one go
 MAX_FACT_CHANGES = 3
@@ -419,8 +421,9 @@ def follow_ups(history: Dict[str, Any], today: datetime.date) -> List[str]:
 
 def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
     try:
-        least = json.loads(chat(LEAST_PROMPT.format(facts=_numbered(facts)), LEAST_SCHEMA, 200))['matters_least']
-    except json.JSONDecodeError as e:
+        answer = json.loads(chat(LEAST_PROMPT.format(facts=_numbered(facts)), LEAST_SCHEMA, 200))
+        least = [int(number) for number in answer['matters_least']]
+    except BAD_ANSWER as e:
         logger.error(f'Failed to rank facts: {e}')
         return facts
     gone = set()

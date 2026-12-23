@@ -402,6 +402,13 @@ def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
     return {**command, 'action': f'set_{name}'}
 
 
+# A model in the cloud can leave parts out or write the level as text
+def _filled_in(command: Dict[str, Any]) -> Dict[str, Any]:
+    level = command.get('level')
+    return {'action': command['action'], 'what': str(command.get('what') or ''), 'when': str(command.get('when') or ''),
+            'level': None if level is None else int(level)}
+
+
 def follows_up(text: str, before: Exchange) -> bool:
     _, did, reply = before
     return 0 < len(text.split()) <= FOLLOW_UP_WORDS and bool(did or OFFER.search(reply) and WORDS.search(reply))
@@ -419,8 +426,7 @@ def find_commands(chat: Chat, text: str, routines: Iterable[str] = (), before: O
             text = YES_THANKS.sub(r'\1please', text)
     prompt = COMMAND_PROMPT.replace('{known}', known).replace('{text}', text.replace('"', "'"))
     answer = json.loads(chat(prompt, COMMAND_SCHEMA, 400))
-    # A model in the cloud doesn't have to follow the schema
-    commands = [{'what': '', 'when': '', 'level': None, **command} for command in answer['actions'] if command['action'] in ACTIONS]
+    commands = [_filled_in(command) for command in answer['actions'] if command['action'] in ACTIONS]
     return [_corrected(command, text) for command in commands if _meant(command, heard)]
 
 
@@ -550,7 +556,7 @@ class Actions:
             return ''
         try:
             commands = self._steps(find_commands(chat, text, self.routines, before))
-        except (json.JSONDecodeError, KeyError, TypeError) as e:
+        except memory.BAD_ANSWER as e:
             logger.error(f'Failed to read the commands in what they said: {e}')
             return ''
         self._did = commands
@@ -737,7 +743,7 @@ class Actions:
         prompt = ANSWER_PROMPT.replace('{question}', what).replace('{found}', found)
         try:
             answer = json.loads(self._chat(prompt, ANSWER_SCHEMA, 200))['answer'].strip() if found else ''
-        except json.JSONDecodeError as e:
+        except memory.BAD_ANSWER as e:
             logger.error(f'Failed to read what she found: {e}')
             answer = ''
         if not answer or UNKNOWN.search(answer):
