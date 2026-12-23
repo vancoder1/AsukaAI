@@ -201,9 +201,9 @@ UNITS = {'h': 3600, 'm': 60, 's': 1}
 LENGTH = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b( and a half)?')
 DAYS = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(day|week)s?\b( and a half)?')
 LOOSE_TIME = re.compile(r'\d|\b(morning|afternoon|evening|night|tonight)\b')
-# She can't read real dates, so she asks instead of taking it for today
+# She can't read real dates or thousands, so she asks instead of taking it for today
 DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|months?|years?|'
-                  r'weekend|next week)\b')
+                  r'weekend|next week|thousand)\b')
 CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
@@ -225,7 +225,12 @@ ABOUT_OFFLINE = (ABOUT.replace('apps, games and websites', 'apps and games')
 def _words_to_digits(text: str) -> str:
     def number(found: re.Match) -> str:
         return str(sum(NUMBERS[word] for word in re.split('[ -]', found.group(0))))
+
+    def hundreds(found: re.Match) -> str:
+        return str((1 if found.group(1) == 'a' else int(found.group(1))) * 100 + int(found.group(2) or 0))
     text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
+    # At nine hundred and eighteen hundred hours are times
+    text = re.sub(r'(?<!\bat )\b(\d+|a) hundred\b(?! hours)(?:(?: and)? (\d+)\b)?', hundreds, text)
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
     text = re.sub(r'\bhalf an? day\b', '12 hours', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
