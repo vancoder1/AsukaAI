@@ -202,8 +202,8 @@ LENGTH = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m|secon
 DAYS = re.compile(r'(\d+(?:\.\d+)?)[\s-]*(day|week)s?\b( and a half)?')
 LOOSE_TIME = re.compile(r'\d|\b(morning|afternoon|evening|night|tonight)\b')
 # She can't read real dates or thousands, so she asks instead of taking it for today
-DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|months?|years?|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|'
-                  r'july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?|weekend|next week|thousand)\b')
+DATE = re.compile(r'\b(\d+(st|nd|rd|th)|\d+/\d+|(jan|feb|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*|mar(ch)?|may|'
+                  r'months?|years?|weekend|next week|thousand)\b')
 CLOCK = re.compile(r'(?:\bat\s+|^\s*)(\d{1,2})(?:[:.]([0-5]\d))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?|o\'?clock)?|'
                    r'\b(noon|midnight)\b')
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
