@@ -88,9 +88,13 @@ class PetWindow:
 
     # Always from where she was put, so she goes back once an unplugged screen is there again
     def _stand(self) -> None:
-        monitor = self._closest_monitor(*self._put)
-        left, top, width, height = glfw.get_monitor_workarea(monitor)
-        self.height = min(round(self.size * glfw.get_monitor_content_scale(monitor)[0]), height)
+        left, top, width, height, scale = 0, 0, 1920, 1080, 1.0
+        # A screen that's off can leave none, she moves once it's back
+        if glfw.get_monitors():
+            monitor = self._closest_monitor(*self._put)
+            left, top, width, height = glfw.get_monitor_workarea(monitor)
+            scale = glfw.get_monitor_content_scale(monitor)[0]
+        self.height = min(round(self.size * scale), height)
         self.width = round(self.height * painter.VIEW_WIDTH / painter.VIEW_HEIGHT)
         self.scale = self.height / painter.VIEW_HEIGHT
         self.x = max(left, min(self._put[0] - self.width / 2, left + width - self.width))
