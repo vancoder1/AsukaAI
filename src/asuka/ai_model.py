@@ -1,5 +1,4 @@
 import datetime
-import json
 import os
 import threading
 import time
@@ -325,7 +324,7 @@ class AIModel:
         try:
             changed = self._update_memory()
         # A request on a connection that was closed to stop it comes back as RuntimeError
-        except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError, json.JSONDecodeError) as e:
+        except (ollama.ResponseError, ConnectionError, RuntimeError, httpx.HTTPError, *memory.BAD_ANSWER) as e:
             if not self._stop_upkeep.is_set():
                 logger.error(f'Failed to update memory: {e}')
             return
@@ -370,7 +369,7 @@ class AIModel:
                 # A day at a time, so 'in two weeks' counts from the day it was said
                 for day, said in memory.by_day(chunk):
                     facts = memory.update_facts(self._upkeep_chat, facts, memory.transcript(said), day or today)
-            except json.JSONDecodeError as e:
+            except memory.BAD_ANSWER as e:
                 if self._stop_upkeep.is_set():
                     raise
                 # The answer ran out of room, a smaller piece of the chat gives a shorter one
