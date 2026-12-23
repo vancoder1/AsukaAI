@@ -249,12 +249,13 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     morning = re.search(r'\bmorning\b', text)
     # Without am or pm, 3 is most likely the afternoon and 9 whichever 9 comes next
     guess = not half and hour < 12 and not found.group(4) and not morning
-    night = re.search(r'\b(tonight|night)\b', text)
-    past_midnight = night and half != 'pm' and hour in (0, 1, 2, 3, 12)
+    night = re.search(r'\b(tonight|night)\b(?! shift)', text)
+    past_midnight = night and half != 'pm' and found.group(4) != 'noon' and hour in (0, 1, 2, 3, 12)
     if past_midnight:
         hour, guess = hour % 12, False
     elif guess and (hour < 7 or night or re.search(r'\b(evening|afternoon)\b', text)):
-        hour, guess = hour + 12, False
+        # Late in the evening, 4 tonight is the early morning
+        hour, guess = hour + 12, bool(night) and hour < 7
     days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
