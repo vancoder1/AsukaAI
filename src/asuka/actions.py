@@ -404,9 +404,9 @@ def _corrected(command: Dict[str, Any], text: str) -> Dict[str, Any]:
 
 # A model in the cloud can leave parts out or write the level as text
 def _filled_in(command: Dict[str, Any]) -> Dict[str, Any]:
-    level = command.get('level')
+    level = re.search(r'-?\d+', str(command.get('level')))
     return {'action': command['action'], 'what': str(command.get('what') or ''), 'when': str(command.get('when') or ''),
-            'level': None if level is None else int(level)}
+            'level': int(level.group()) if level else None}
 
 
 def follows_up(text: str, before: Exchange) -> bool:

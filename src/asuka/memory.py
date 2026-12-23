@@ -335,8 +335,10 @@ def _numbered(facts: List[Dict[str, str]]) -> str:
 def update_facts(chat: Chat, facts: List[Dict[str, str]], text: str, day: str) -> List[Dict[str, str]]:
     known = _numbered(facts) or 'None yet.'
     changes = json.loads(chat(FACTS_PROMPT.format(facts=known, conversation=text), FACTS_SCHEMA, 1024))
+    changes['facts'] = [{'fact': item['fact'], 'replaces': int(item.get('replaces') or 0)} for item in changes['facts']]
     # A fact only goes when the user really said so, a made up quote doesn't count
-    changes['no_longer_true'] = [item for item in changes['no_longer_true'] if _user_said(item['user_words'], text)]
+    changes['no_longer_true'] = [{**item, 'number': int(item['number'])} for item in changes.get('no_longer_true') or []
+                                 if _user_said(item['user_words'], text)]
     return apply_fact_changes(facts, changes, day)
 
 
@@ -422,7 +424,7 @@ def follow_ups(history: Dict[str, Any], today: datetime.date) -> List[str]:
 def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
     try:
         answer = json.loads(chat(LEAST_PROMPT.format(facts=_numbered(facts)), LEAST_SCHEMA, 200))
-        least = [int(number) for number in answer['matters_least']]
+        least = [number for number in answer['matters_least'] if 1 <= number <= len(facts)]
     except BAD_ANSWER as e:
         logger.error(f'Failed to rank facts: {e}')
         return facts
@@ -430,7 +432,7 @@ def _drop_least(chat: Chat, facts: List[Dict[str, str]], limit: int) -> List[Dic
     for number in least:
         if tokens(_facts_text([fact for index, fact in enumerate(facts) if index not in gone])) <= limit:
             break
-        if 1 <= number <= len(facts) and number - 1 not in gone and not PINNED.search(facts[number - 1]['text']):
+        if number - 1 not in gone and not PINNED.search(facts[number - 1]['text']):
             logger.info(f"Dropped fact: {facts[number - 1]['text']}")
             gone.add(number - 1)
     return [fact for index, fact in enumerate(facts) if index not in gone]
