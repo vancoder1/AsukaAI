@@ -24,7 +24,6 @@ CSIDL_STARTUP = 0x07
 ICON = os.path.join(ROOT, 'assets', 'asuka.ico')
 STARTUP_LINK = os.path.join(windows_folders.find(CSIDL_STARTUP), 'Asuka.lnk')
 START_MENU_LINK = os.path.join(windows_folders.find(CSIDL_PROGRAMS), 'Asuka.lnk')
-START = os.path.join(ROOT, 'start.bat')
 # Windows Terminal only minimizes instead of hiding, conhost really hides
 CONHOST = os.path.join(os.environ['SystemRoot'], 'System32', 'conhost.exe')
 LINK_SCRIPT = ('$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); '
@@ -43,7 +42,9 @@ user32 = ctypes.WinDLL('user32')
 
 
 def make_link(path: str, args: str = '', style: int = SW_SHOWNORMAL) -> None:
-    env = dict(os.environ, LINK=path, TARGET=CONHOST, ARGS=f'cmd /c "{START}"{args}', DIR=ROOT, ICON=ICON,
+    # conhost drops the quotes around a path, then cmd trips over a folder like AsukaAI(1)
+    # /d skips the AutoRun commands, one of them could change the folder
+    env = dict(os.environ, LINK=path, TARGET=CONHOST, ARGS=f'cmd /d /c .\\start.bat{args}', DIR=ROOT, ICON=ICON,
                STYLE=str(style))
     try:
         subprocess.run(['powershell', '-NoProfile', '-Command', LINK_SCRIPT], env=env, check=True, capture_output=True)

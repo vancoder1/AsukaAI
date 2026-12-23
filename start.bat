@@ -1,6 +1,6 @@
 @echo off
 setlocal
-if not defined in_subprocess (cmd /k set in_subprocess=y ^& %0 %*) & exit
+if not defined in_subprocess (cmd /d /k set in_subprocess=y ^& %0 %*) & exit
 
 :: Set UTF-8 code page
 chcp 65001 >nul
