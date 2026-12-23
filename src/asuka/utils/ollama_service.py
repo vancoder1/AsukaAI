@@ -40,7 +40,9 @@ def is_installed() -> bool:
 
 # Made through the proxy a VPN app sets in Windows, requests to this computer come back as 503
 def connect(timeout: Optional[float] = None) -> ollama.Client:
-    return ollama.Client(timeout=timeout, trust_env=False)
+    # Ollama can listen on 0.0.0.0, but Windows can't connect to it
+    host = os.environ.get('OLLAMA_HOST', '').replace('0.0.0.0', '127.0.0.1')
+    return ollama.Client(host=host, timeout=timeout, trust_env=False)
 
 
 def answers() -> bool:
