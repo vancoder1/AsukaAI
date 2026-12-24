@@ -537,7 +537,7 @@ class Actions:
         try:
             with open(self.path, encoding='utf-8') as file:
                 saved = json.load(file)
-            routines = dict(saved.get('routines', {}))
+            routines = {name: [_filled_in(step) for step in steps] for name, steps in saved.get('routines', {}).items()}
             timers = [Timer(one['what'], datetime.datetime.fromisoformat(one['due']), one['reminder'], one['length'])
                       for one in saved['timers']]
         except (ValueError, KeyError, TypeError, AttributeError) as e:
