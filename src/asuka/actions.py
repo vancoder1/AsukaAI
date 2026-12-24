@@ -231,6 +231,7 @@ def _words_to_digits(text: str) -> str:
     text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     # At nine hundred and eighteen hundred hours are times
     text = re.sub(r'(?<!\bat )\b(\d+|a) hundred\b(?! hours)(?:(?: and)? (\d+)\b)?', hundreds, text)
+    text = re.sub(r"\b12(:00)?( o'?clock)? (?=(noon|midday|midnight)\b)", 'at ', text).replace('at midday', 'at noon')
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
     text = re.sub(r'\bhalf an? day\b', '12 hours', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
@@ -252,15 +253,15 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif half == 'am' and hour == 12:
         hour = 0
     morning = re.search(r'\bmorning\b', text)
-    # Without am or pm, 3 is most likely the afternoon and 9 whichever 9 comes next
-    guess = not half and hour < 12 and not found.group(4) and not morning
+    # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next
+    guess = not half and 0 < hour <= 12 and not found.group(4) and not morning
     night = re.search(r'\b(tonight|night)\b(?! shift)', text)
     past_midnight = night and half != 'pm' and found.group(4) != 'noon' and hour in (0, 1, 2, 3, 12)
     if past_midnight:
         hour, guess = hour % 12, False
     elif guess and (hour < 7 or night or re.search(r'\b(evening|afternoon)\b', text)):
         # Late in the evening, 4 tonight is the early morning
-        hour, guess = hour + 12, bool(night) and hour < 7
+        hour, guess = hour % 12 + 12, bool(night) and hour < 7
     days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
