@@ -231,7 +231,7 @@ def _words_to_digits(text: str) -> str:
     text = re.sub(rf"\b({'|'.join(NUMBERS)})([ -]({'|'.join(list(NUMBERS)[:9])}))?\b", number, text)
     # At nine hundred and eighteen hundred hours are times
     text = re.sub(r'(?<!\bat )\b(\d+|a) hundred\b(?! hours)(?:(?: and)? (\d+)\b)?', hundreds, text)
-    text = re.sub(r"\b12(:00)?( o'?clock)? (?=(noon|midday|midnight)\b)", '', text).replace('midday', 'noon')
+    text = re.sub(r"\b12(:00)?( o'?clock)? (?=(noon|midday|midnight)\b)", 'at ', text).replace('at midday', 'at noon')
     text = re.sub(r'\bhalf an? hour\b', '30 minutes', text)
     text = re.sub(r'\bhalf an? day\b', '12 hours', text)
     text = re.sub(r'\b3 quarters of an hour\b', '45 minutes', text)
