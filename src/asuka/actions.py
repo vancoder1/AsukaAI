@@ -253,6 +253,10 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif half == 'am' and hour == 12:
         hour = 0
     morning = re.search(r'\bmorning\b', text)
+    if hour == 12 and not half and not found.group(4) and (
+        morning or re.search(r'\b(?:this|in the) evening\b', text)
+    ):
+        hour = 0
     # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next
     guess = not half and 0 < hour <= 12 and not found.group(4) and not morning
     night = re.search(r'\b(tonight|night)\b(?! shift)', text)
@@ -282,6 +286,8 @@ def _length(text: str) -> float:
 
 def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
     text = _words_to_digits(when.lower())
+    text = re.sub(r"\bhalf past midnight\b", "at 00:30", text)
+    text = re.sub(r"\bhalf past noon\b", "at 12:30 pm", text)
     if DATE.search(text):
         return None
     days = sum((float(number) + (0.5 if half else 0)) * (7 if unit == 'week' else 1)
