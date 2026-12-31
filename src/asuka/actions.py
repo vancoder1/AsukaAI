@@ -253,9 +253,9 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif half == 'am' and hour == 12:
         hour = 0
     morning = re.search(r'\bmorning\b', text)
-    if hour == 12 and not half and not found.group(4) and (
-        morning or re.search(r'\b(?:this|in the) evening\b', text)
-    ):
+    twelve = hour == 12 and not half and not found.group(4)
+    evening_midnight = twelve and not morning and re.search(r'\b(?:this|in the) evening\b', text)
+    if twelve and (morning or evening_midnight):
         hour = 0
     # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next
     guess = not half and 0 < hour <= 12 and not found.group(4) and not morning
@@ -270,7 +270,7 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
         # Friday night at 1 is already Saturday
-        if past_midnight and f'{days.group(1)} night' in text:
+        if evening_midnight or (past_midnight and f'{days.group(1)} night' in text):
             ahead += 1
         day += datetime.timedelta(days=ahead)
     due = datetime.datetime.combine(day, datetime.time(hour, minute))
