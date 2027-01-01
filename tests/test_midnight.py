@@ -19,3 +19,15 @@ def test_named_evening_ends_at_the_following_midnight():
     assert due_time("friday at 12 this evening", now) == datetime(2026, 1, 3)
     assert due_time("tomorrow at 12 in the morning", now) == datetime(2026, 1, 2)
     assert due_time("friday at 12 pm", now) == datetime(2026, 1, 2, 12)
+
+
+def test_relative_evening_ends_after_the_requested_day():
+    now = datetime(2026, 1, 1, 9)
+    assert due_time("in 1 day at 12 in the evening", now) == datetime(2026, 1, 3)
+    assert due_time("in 1 day at 12 in the morning", now) == datetime(2026, 1, 2)
+
+
+def test_tonight_does_not_select_the_previous_evening():
+    now = datetime(2026, 1, 1, 0, 15)
+    assert due_time("half past midnight tonight", now) == datetime(2026, 1, 2, 0, 30)
+    assert due_time("half past midnight", now) == datetime(2026, 1, 1, 0, 30)

@@ -270,9 +270,12 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
         # Friday night at 1 is already Saturday
-        if evening_midnight or (past_midnight and f'{days.group(1)} night' in text):
+        if past_midnight and not evening_midnight and f'{days.group(1)} night' in text:
             ahead += 1
         day += datetime.timedelta(days=ahead)
+    tonight_midnight = past_midnight and hour == 0 and day == now.date() and re.search(r'\btonight\b', text)
+    if evening_midnight or tonight_midnight:
+        day += datetime.timedelta(days=1)
     due = datetime.datetime.combine(day, datetime.time(hour, minute))
     while due <= now:
         due += datetime.timedelta(hours=12 if guess else 24)
