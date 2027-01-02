@@ -255,7 +255,7 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     morning = re.search(r'\bmorning\b', text)
     twelve = hour == 12 and not half and not found.group(4)
     named_day = "tomorrow|" + "|".join(WEEKDAYS)
-    evening_midnight = twelve and not morning and re.search(rf'\b(?:this|in the|{named_day}) evening\b', text)
+    evening_midnight = twelve and not morning and re.search(r'\bevening\b', text)
     if twelve and (morning or evening_midnight):
         hour = 0
     # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next

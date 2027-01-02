@@ -37,3 +37,11 @@ def test_evening_before_clock():
     now = datetime(2026, 1, 1, 9)
     assert due_time("tomorrow evening at 12", now) == datetime(2026, 1, 3)
     assert due_time("friday evening at 12", now) == datetime(2026, 1, 3)
+
+
+def test_relative_evening_before_clock():
+    now = datetime(2026, 1, 1, 9)
+    assert due_time("day after tomorrow evening at 12", now) == datetime(2026, 1, 4)
+    assert due_time("in 2 days evening at 12", now) == datetime(2026, 1, 4)
+    assert due_time("day after tomorrow evening at 12 pm", now) == datetime(2026, 1, 3, 12)
+    assert due_time("day after tomorrow at 12", now) == datetime(2026, 1, 3, 12)
