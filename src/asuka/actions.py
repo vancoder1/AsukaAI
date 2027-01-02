@@ -253,6 +253,11 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif half == 'am' and hour == 12:
         hour = 0
     morning = re.search(r'\bmorning\b', text)
+    twelve = hour == 12 and not half and not found.group(4)
+    named_day = "tomorrow|" + "|".join(WEEKDAYS)
+    evening_midnight = twelve and not morning and re.search(r'\bevening\b', text)
+    if twelve and (morning or evening_midnight):
+        hour = 0
     # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next
     guess = not half and 0 < hour <= 12 and not found.group(4) and not morning
     night = re.search(r'\b(tonight|night)\b(?! shift)', text)
@@ -262,13 +267,16 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif guess and (hour < 7 or night or re.search(r'\b(evening|afternoon)\b', text)):
         # Late in the evening, 4 tonight is the early morning
         hour, guess = hour % 12 + 12, bool(night) and hour < 7
-    days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
+    days = re.search(rf"\b({named_day})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
         # Friday night at 1 is already Saturday
-        if past_midnight and f'{days.group(1)} night' in text:
+        if past_midnight and not evening_midnight and f'{days.group(1)} night' in text:
             ahead += 1
         day += datetime.timedelta(days=ahead)
+    tonight_midnight = past_midnight and hour == 0 and day == now.date() and re.search(r'\btonight\b', text)
+    if evening_midnight or tonight_midnight:
+        day += datetime.timedelta(days=1)
     due = datetime.datetime.combine(day, datetime.time(hour, minute))
     while due <= now:
         due += datetime.timedelta(hours=12 if guess else 24)
@@ -282,6 +290,8 @@ def _length(text: str) -> float:
 
 def due_time(when: str, now: datetime.datetime) -> Optional[datetime.datetime]:
     text = _words_to_digits(when.lower())
+    text = re.sub(r"\bhalf past midnight\b", "at 00:30", text)
+    text = re.sub(r"\bhalf past noon\b", "at 12:30 pm", text)
     if DATE.search(text):
         return None
     days = sum((float(number) + (0.5 if half else 0)) * (7 if unit == 'week' else 1)
