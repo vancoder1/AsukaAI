@@ -254,7 +254,8 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
         hour = 0
     morning = re.search(r'\bmorning\b', text)
     twelve = hour == 12 and not half and not found.group(4)
-    evening_midnight = twelve and not morning and re.search(r'\b(?:this|in the) evening\b', text)
+    named_day = "tomorrow|" + "|".join(WEEKDAYS)
+    evening_midnight = twelve and not morning and re.search(rf'\b(?:this|in the|{named_day}) evening\b', text)
     if twelve and (morning or evening_midnight):
         hour = 0
     # Without am or pm, 3 is most likely the afternoon, 9 and 12 whichever comes next
@@ -266,7 +267,7 @@ def _clock(found: re.Match, text: str, now: datetime.datetime, day: datetime.dat
     elif guess and (hour < 7 or night or re.search(r'\b(evening|afternoon)\b', text)):
         # Late in the evening, 4 tonight is the early morning
         hour, guess = hour % 12 + 12, bool(night) and hour < 7
-    days = re.search(rf"\b(tomorrow|{'|'.join(WEEKDAYS)})\b", text)
+    days = re.search(rf"\b({named_day})\b", text)
     if days:
         ahead = 1 if days.group(1) == 'tomorrow' else (WEEKDAYS.index(days.group(1)) - now.weekday()) % 7 or 7
         # Friday night at 1 is already Saturday

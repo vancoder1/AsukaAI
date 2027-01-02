@@ -31,3 +31,9 @@ def test_tonight_does_not_select_the_previous_evening():
     now = datetime(2026, 1, 1, 0, 15)
     assert due_time("half past midnight tonight", now) == datetime(2026, 1, 2, 0, 30)
     assert due_time("half past midnight", now) == datetime(2026, 1, 1, 0, 30)
+
+
+def test_evening_before_clock():
+    now = datetime(2026, 1, 1, 9)
+    assert due_time("tomorrow evening at 12", now) == datetime(2026, 1, 3)
+    assert due_time("friday evening at 12", now) == datetime(2026, 1, 3)
